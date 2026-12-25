@@ -1,0 +1,18 @@
+# Render Blueprint. Database đặt ở Neon (hoặc PostgreSQL khác), xem docs/TRIEN-KHAI-BAO-TRI.md
+services:
+  - type: web
+    name: thuys-english-lab
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/server/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: "22" }
+      - { key: STORAGE_DRIVER, value: db }
+      - { key: MAX_UPLOAD_MB, value: "20" }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DATABASE_URL, sync: false }
+      - { key: SETUP_KEY, sync: false }

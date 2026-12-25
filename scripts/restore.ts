@@ -1,0 +1,3 @@
+import fs from 'node:fs'; import { connect, pool } from '../server/src/db.js'; import { restoreBackup } from '../server/src/backup.js';
+const file = process.argv.slice(2).find((a) => !a.startsWith('--')); if (!file) { console.error('Cách dùng: npm run restore -- duong-dan/tel-backup.zip [--force]'); process.exit(1); }
+connect(); try { const m = await restoreBackup(fs.readFileSync(file), process.argv.includes('--force')); console.log(`Đã khôi phục bản sao lưu ngày ${m.createdAt}.`, m.counts); } catch (e: any) { console.error('Không khôi phục được:', e.message); process.exitCode = 1; } await pool.end();

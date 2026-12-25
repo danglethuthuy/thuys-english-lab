@@ -1,0 +1,27 @@
+# Dùng cho máy chủ riêng (VPS). Caddy tự xin chứng chỉ HTTPS cho tên miền.
+# Tạo file .env gồm: DOMAIN, SETUP_KEY, POSTGRES_PASSWORD
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://tel:${POSTGRES_PASSWORD:?}@db:5432/tel
+      SETUP_KEY: ${SETUP_KEY:?}
+      STORAGE_DRIVER: local
+      TRUST_PROXY: "1"
+      COOKIE_SECURE: "true"
+    volumes: ["files:/data"]
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment: { POSTGRES_USER: tel, POSTGRES_DB: tel, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}" }
+    volumes: ["pg:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tel"], interval: 5s, retries: 20 }
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes: ["caddy:/data"]
+volumes: { files: {}, pg: {}, caddy: {} }

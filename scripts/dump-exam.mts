@@ -1,0 +1,5 @@
+import * as F from '../tests/fixtures.js'; import { importDocx } from '../server/src/exam-import/parser.js'; import fs from 'fs';
+const a=process.argv[2]; const buf = a.endsWith('.docx')?fs.readFileSync(a): await (F as any)[a](process.argv[3]); const r=await importDocx(buf); const x=(s:string)=>s.replace(/<\/?(p|b|i)>/g,'').slice(0,110);
+console.log('TITLE',r.title); r.passages.forEach((p,i)=>console.log('P'+i,p.title,'|',x(p.content)));
+let s=-1; for(const q of r.questions){ if(q.section!==s){s=q.section;console.log('## '+r.sections[s].title+' || '+x(r.sections[s].instruction))} console.log(` ${q.number} [${q.type}/${q.skill}${q.passage!==null?' P'+q.passage:''}] ${x(q.stem)}\n     ${q.options.map(o=>(o.correct?'*':'')+o.label+'.'+x(o.content)).join(' | ')}${q.accepted.length?' ACC='+q.accepted.join('||'):''} <${q.answerSource}>${q.explanation?' EXPL '+x(q.explanation):''}${q.review.length?'\n     !! '+q.review.join(' / '):''}`)}
+console.log(JSON.stringify(r.report,null,1), r.images.size);

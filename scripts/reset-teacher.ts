@@ -1,0 +1,3 @@
+/** Đặt lại mật khẩu giáo viên khi mất cả mật khẩu lẫn mã khôi phục (cần quyền truy cập DATABASE_URL). */
+import { connect, one, q, pool } from '../server/src/db.js'; import { hashPassword, randomPassword } from '../server/src/auth.js';
+connect(); const u = await one(`SELECT id,username FROM users WHERE role='teacher' LIMIT 1`); if (!u) console.log('Chưa có tài khoản giáo viên.'); else { const pw = randomPassword() + randomPassword(); await q('UPDATE users SET password_hash=$2,must_change_password=true WHERE id=$1', [u.id, await hashPassword(pw)]); await q('DELETE FROM sessions WHERE user_id=$1', [u.id]); console.log(`Tên đăng nhập: ${u.username}\nMật khẩu tạm: ${pw}\nHệ thống sẽ yêu cầu đổi mật khẩu ngay lần đăng nhập tới.`); } await pool.end();

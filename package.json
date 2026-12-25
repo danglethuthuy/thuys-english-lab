@@ -1,0 +1,71 @@
+{
+  "name": "thuys-english-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "THUY'S ENGLISH LAB - Building knowledge. Shaping futures.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"tsx watch server/src/index.ts\" \"vite\"",
+    "local": "tsx scripts/local.ts",
+    "build": "vite build && node scripts/build-server.mjs",
+    "start": "node dist/server/index.js",
+    "migrate": "tsx server/src/migrate-cli.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts",
+    "reset-teacher": "tsx scripts/reset-teacher.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/parser.test.ts tests/api.test.ts",
+    "test:parser": "tsx --test tests/parser.test.ts",
+    "test:api": "tsx --test tests/api.test.ts",
+    "test:e2e": "tsx tests/e2e.ts"
+  },
+  "dependencies": {
+    "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
+    "@xmldom/xmldom": "^0.9.12",
+    "exceljs": "^4.4.0",
+    "express": "^5.3.0",
+    "jszip": "^3.10.2",
+    "multer": "^2.5.0",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "sanitize-html": "^2.19.0",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "embedded-postgres": "^17.5.0-beta.15"
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5"
+  },
+  "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sanitize-html": "^2.16.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "docx": "^9.21.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.96.0",
+    "marked": "^18.4.4",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}
