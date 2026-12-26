@@ -34,7 +34,7 @@ exams.post('/exams/import', upload('file'), async (req, res) => {
   }); res.json({ id: eid });
 });
 const h = (n: number) => z.string().max(n); const save = z.object({
-  title: z.string().trim().min(1, 'Hãy nhập tên đề.').max(200), description: h(2000).default(''), grade: z.number().int().min(9).max(12).nullable(), maxScore: z.number().positive('Thang điểm phải lớn hơn 0.').max(1000), status: z.enum(['draft', 'ready']), version: z.number().int(),
+  title: z.string().trim().min(1, 'Hãy nhập tên đề.').max(200), description: h(2000).default(''), grade: z.number().int().min(9).max(12).nullable(), maxScore: z.number().positive('Thang điểm phải lớn hơn 0.').max(1000), status: z.enum(['draft', 'ready']), isGame: z.boolean().default(false), version: z.number().int(),
   sections: z.array(z.object({ id: uuid, title: h(1000), instruction: h(50000) })).max(200), passages: z.array(z.object({ id: uuid, title: h(500), content: h(200000) })).max(100),
   questions: z.array(z.object({ id: uuid, sectionId: uuid.nullable(), passageId: uuid.nullable(), label: h(20), type: z.enum(TYPES), skill: h(30), stem: h(50000), acceptedAnswers: z.array(z.string().trim().max(2000)).max(50).transform((a) => a.filter(Boolean)), explanation: h(50000), points: z.number().min(0).max(1000), confirmed: z.boolean(), options: z.array(z.object({ id: uuid, label: h(10), content: h(20000), isCorrect: z.boolean() })).max(30) })).max(500),
 });
@@ -58,7 +58,7 @@ exams.put('/exams/:id', async (req, res) => {
     await c.query('DELETE FROM answer_options WHERE question_id=ANY($1) AND NOT id=ANY($2)', [qIds, oIds]);
     for (const x of b.questions) for (const [j, o] of x.options.entries()) await c.query('INSERT INTO answer_options(id,question_id,position,label,content,is_correct) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO UPDATE SET position=$3,label=$4,content=$5,is_correct=$6', [o.id, x.id, j, o.label, clean(o.content), o.isCorrect]);
     await c.query('DELETE FROM exam_sections WHERE exam_id=$1 AND NOT id=ANY($2)', [eid, sIds]); await c.query('DELETE FROM reading_passages WHERE exam_id=$1 AND NOT id=ANY($2)', [eid, pIds]);
-    await c.query('UPDATE exams SET title=$2,description=$3,grade=$4,max_score=$5,status=$6,version=version+1,updated_at=now() WHERE id=$1', [eid, b.title, b.description, b.grade, b.maxScore, b.status]); if (used) await regradeExam(eid, c); return b.version + 1;
+    await c.query('UPDATE exams SET title=$2,description=$3,grade=$4,max_score=$5,status=$6,is_game=$7,version=version+1,updated_at=now() WHERE id=$1', [eid, b.title, b.description, b.grade, b.maxScore, b.status, b.isGame && b.status === 'ready']); if (used) await regradeExam(eid, c); return b.version + 1;
   }); res.json({ version: ver });
 });
 // ---- file nghe: lưu ngay khi tải lên, thêm hoặc thay được cả khi đề đã giao
