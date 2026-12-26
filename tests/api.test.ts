@@ -46,6 +46,22 @@ test('7–12. Giao bài, làm bài, tự lưu, nộp, chấm, giáo viên xem k�
   await A.ok('POST', `/my/submissions/${st.sub}/submit`, { answers: ans }); const again = await A.ok('POST', `/my/submissions/${st.sub}/submit`, { answers: pick(s.exam, 10) }); assert.equal(again.already, true); const r = await A.ok('GET', '/my/submissions/' + st.sub); assert.equal(r.grade.score, 7); assert.equal(r.exam, undefined); assert.equal(r.showKey, false); assert.equal((await A.call('PUT', `/my/submissions/${st.sub}/answers`, { answers: pick(s.exam, 10) })).status, 409);
   assert.equal((await A.call('POST', `/my/assignments/${a.id}/start`, {})).body.code, 'NO_ATTEMPTS'); const rep = await T.ok('GET', '/reports?classId=' + st.cls); const row = rep.rows.find((x: any) => x.username === 'HS001' && x.assignmentId === a.id); assert.equal(row.score, 7); assert.equal(row.status, 'graded'); assert.equal(rep.rows.find((x: any) => x.username === 'HS003').status, 'not_started'); const t = await T.ok('GET', '/submissions/' + st.sub); assert.equal(t.grade.correctCount, 7);
 });
+test('Bài tập instant: hiện đáp án ngay dù showAnswers=never', async () => {
+  const a = await T.ok('POST', '/assignments', base({ examId: st.exam, title: 'Ôn tập (instant)', kind: 'homework', instant: true, studentIds: [st.a.id], showScore: 'never', showAnswers: 'never' }));
+  const mine = await A.ok('GET', '/my/assignments'); const row = mine.find((x: any) => x.id === a.id); assert.ok(row, 'học sinh thấy bài'); assert.equal(row.instant, true);
+  const s = await A.ok('POST', `/my/assignments/${a.id}/start`, {}); const d = await A.ok('GET', `/my/submissions/${s.id}`);
+  assert.equal(d.showKey, true, 'instant mở đáp án ngay'); assert.equal(d.showScore, true);
+  await T.ok('DELETE', '/assignments/' + a.id);
+});
+test('Tách đề theo phần thành đề nhỏ', async () => {
+  const { id } = await T.ok('POST', '/exams/import', form(await F.listening(), 'de nghe tach.docx'));
+  const e = await T.ok('GET', '/exams/' + id); const secs = e.sections.filter((s: any) => e.questions.some((q: any) => q.sectionId === s.id));
+  assert.ok(secs.length >= 2, 'đề có ≥2 phần có câu hỏi'); const sec = secs[0]; const n = e.questions.filter((q: any) => q.sectionId === sec.id).length; assert.ok(n > 0);
+  const r = await T.ok('POST', `/exams/${id}/split`, { groups: [{ title: 'Chỉ phần 1', sectionIds: [sec.id] }] });
+  assert.equal(r.created.length, 1); assert.equal(r.created[0].questions, n);
+  const ne = await T.ok('GET', '/exams/' + r.created[0].id); assert.equal(ne.questions.length, n); assert.equal(ne.status, 'draft'); assert.equal(ne.title, 'Chỉ phần 1'); assert.ok(ne.questions.length < e.questions.length, 'đề tách nhỏ hơn đề gốc');
+  assert.equal((await T.call('POST', `/exams/${id}/split`, { groups: [{ title: 'x', sectionIds: [] }] })).status, 400);
+});
 test('Phân quyền: học sinh không xem bài người khác, trang quản trị, tài liệu chưa chia sẻ', async () => {
   for (const [m, p, b] of [['GET', '/my/submissions/' + st.sub], ['PUT', `/my/submissions/${st.sub}/answers`, { answers: [] }], ['POST', `/my/submissions/${st.sub}/submit`, { answers: [] }]] as any[]) assert.equal((await B.call(m, p, b)).status, 404, p);
   for (const p of ['/classes', '/students', '/exams', '/exams/' + st.exam, '/assignments', '/submissions/' + st.sub, '/reports', '/reports/export?format=csv', '/backup', '/dashboard', '/broadcasts']) assert.equal((await B.call('GET', p)).status, 403, p); assert.equal((await B.call('PUT', `/submissions/${st.sub}/grade`, { items: [], comment: '' })).status, 403); assert.equal((await new Client(h.base).call('GET', '/reports')).status, 401);
@@ -114,3 +130,15 @@ test('Sao lưu và khôi phục toàn bộ', async () => {
   await T.ok('POST', '/auth/login', { username: 'cothuy', password: 'mat-khau-moi-1' }); assert.equal((await T.raw('GET', `/materials/${st.mat}/download`)).status, 200); assert.equal((await T.raw('GET', '/audios/' + st.audio)).status, 200); await T.ok('POST', '/classes', { name: 'Sau khôi phục', grade: 12, schoolYear: '' }); await T.ok('POST', '/broadcasts', { title: 'ok', classIds: [] });
 });
 test('Xoá mềm: xoá học sinh, lớp không làm mất bài làm trong database', async () => { await T.ok('DELETE', '/students/' + st.a.id); assert.equal((await A.call('POST', '/auth/login', { username: 'HS001', password: 'hoc-sinh-an-1' })).status, 403); assert.ok((await sql('SELECT count(*) AS n FROM submissions WHERE student_id=$1', [st.a.id]))[0].n > 0); await T.ok('DELETE', '/classes/' + st.cls); assert.ok(!(await T.ok('GET', '/classes')).some((c: any) => c.id === st.cls)); });
+test('Trò chơi theo khối: bóng bay (từ vựng) và cho cún ăn (ngữ pháp)', async () => {
+  const G = new Client(h.base); const ns = (await T.ok('POST', '/students', { classIds: [st.cls2], students: [{ code: 'HSG9', fullName: 'Học sinh trò chơi' }] })).created[0]; await G.ok('POST', '/auth/login', { username: 'HSG9', password: ns.password }); await G.ok('POST', '/auth/password', { current: ns.password, next: 'hoc-sinh-game-1' });
+  const e = await T.ok('GET', '/exams/' + st.exam); await T.ok('PUT', '/exams/' + st.exam, { ...e, grade: 11, isGame: true, status: 'ready' });
+  const vs = await T.ok('POST', '/vocab', { title: 'Trò chơi 11', grade: 11, visibility: 'all', classIds: [] });
+  await T.ok('PUT', `/vocab/${vs.id}/words`, { words: [{ word: 'alpha', meaning: 'một' }, { word: 'beta', meaning: 'hai' }, { word: 'gamma', meaning: 'ba' }, { word: 'delta', meaning: 'bốn' }] });
+  const games = await G.ok('GET', '/my/games'); const g11 = games.find((x: any) => x.grade === 11); assert.ok(g11, 'khối 11 có trò chơi'); assert.ok(g11.vocab >= 4); assert.ok(g11.grammar >= 1);
+  const vw = await G.ok('GET', '/my/games/vocab?grade=11'); assert.ok(vw.words.length >= 4); assert.ok(vw.words[0].word && vw.words[0].meaning);
+  const gq = await G.ok('GET', '/my/games/grammar?grade=11'); assert.ok(gq.questions.length >= 1); assert.equal(gq.questions[0].options.filter((o: any) => o.correct).length, 1, 'mỗi câu trò chơi có đúng một đáp án');
+  assert.equal((await G.call('GET', '/my/games/vocab?grade=8')).status, 400, 'khối ngoài 9-12 bị từ chối');
+  assert.equal((await new Client(h.base).call('GET', '/my/games')).status, 401);
+  const e2 = await T.ok('GET', '/exams/' + st.exam); await T.ok('PUT', '/exams/' + st.exam, { ...e2, grade: 11, isGame: false, status: 'ready' }); assert.ok(!(await G.ok('GET', '/my/games')).some((x: any) => x.grade === 11 && x.grammar >= 1), 'tắt cờ trò chơi thì đề không còn trong trò chơi'); await T.ok('DELETE', '/vocab/' + vs.id);
+});

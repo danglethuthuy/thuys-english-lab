@@ -83,4 +83,29 @@ exams.post('/exams/:id/duplicate', async (req, res) => {
     for (const [i, x] of e.questions.entries()) { const y = await one('INSERT INTO questions(exam_id,section_id,passage_id,position,label,type,skill,stem,accepted_answers,explanation,points,answer_source,review,confirmed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id', [n.id, m.get(x.sectionId) ?? null, m.get(x.passageId) ?? null, i, x.label, x.type, x.skill, x.stem, x.acceptedAnswers, x.explanation, x.points, x.answerSource, JSON.stringify(x.review), x.confirmed], c); for (const [j, o] of x.options.entries()) await c.query('INSERT INTO answer_options(question_id,position,label,content,is_correct) VALUES ($1,$2,$3,$4,$5)', [y.id, j, o.label, o.content, o.isCorrect]); } return n.id;
   }); res.json({ id: nid });
 });
+
+exams.post('/exams/:id/split', async (req, res) => {
+  const groups = parse(z.object({ groups: z.array(z.object({ title: z.string().trim().min(1, 'Hãy đặt tên đề.').max(200), sectionIds: z.array(uuid).min(1).max(300) })).min(1).max(50) }), req.body).groups;
+  const e = await loadExam(id(req)); if (!e) throw notFound('Không tìm thấy đề này.');
+  const created = await tx(async (c) => {
+    const out: any[] = [];
+    for (const g of groups) {
+      const secIds = new Set(g.sectionIds.filter((s) => e.sections.some((x: any) => x.id === s)));
+      const qs = e.questions.filter((x: any) => x.sectionId && secIds.has(x.sectionId));
+      if (!qs.length) continue;
+      const n = await one(`INSERT INTO exams(teacher_id,title,description,grade,max_score,status) VALUES ($1,$2,$3,$4,$5,'draft') RETURNING id`, [req.user!.id, g.title.slice(0, 200), e.description, e.grade, qs.length], c);
+      await c.query('INSERT INTO exam_images SELECT $1,file_id FROM exam_images WHERE exam_id=$2', [n.id, e.id]);
+      const m = new Map<string, string>();
+      for (const [i, s] of e.sections.filter((s: any) => secIds.has(s.id)).entries()) m.set(s.id, (await one('INSERT INTO exam_sections(exam_id,position,title,instruction) VALUES ($1,$2,$3,$4) RETURNING id', [n.id, i, s.title, s.instruction], c)).id);
+      const pIds = new Set(qs.map((x: any) => x.passageId).filter(Boolean));
+      for (const [i, p] of e.passages.filter((p: any) => pIds.has(p.id)).entries()) m.set(p.id, (await one('INSERT INTO reading_passages(exam_id,position,title,content) VALUES ($1,$2,$3,$4) RETURNING id', [n.id, i, p.title, p.content], c)).id);
+      for (const a of e.audios.filter((a: any) => !a.sectionId || secIds.has(a.sectionId))) await c.query('INSERT INTO exam_audios(exam_id,section_id,file_id,title) VALUES ($1,$2,$3,$4)', [n.id, a.sectionId ? m.get(a.sectionId) ?? null : null, a.fileId, a.title]);
+      for (const [i, x] of qs.entries()) { const y = await one('INSERT INTO questions(exam_id,section_id,passage_id,position,label,type,skill,stem,accepted_answers,explanation,points,answer_source,review,confirmed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id', [n.id, m.get(x.sectionId) ?? null, m.get(x.passageId) ?? null, i, x.label, x.type, x.skill, x.stem, x.acceptedAnswers, x.explanation, x.points ?? 1, x.answerSource, JSON.stringify(x.review ?? []), x.confirmed], c); for (const [j, o] of x.options.entries()) await c.query('INSERT INTO answer_options(question_id,position,label,content,is_correct) VALUES ($1,$2,$3,$4,$5)', [y.id, j, o.label, o.content, o.isCorrect]); }
+      out.push({ id: n.id, title: g.title, questions: qs.length });
+    }
+    if (!out.length) throw bad('Các phần đã chọn không có câu hỏi nào.');
+    return out;
+  });
+  res.json({ created });
+});
 exams.delete('/exams/:id', async (req, res) => { if ((await one('SELECT count(*) AS n FROM assignments WHERE exam_id=$1 AND archived_at IS NULL', [id(req)])).n) throw new HttpError(409, 'Đề đang được giao. Hãy xoá bài giao trước rồi mới xoá đề.'); await q('UPDATE exams SET archived_at=now() WHERE id=$1', [id(req)]); res.json({ ok: true }); });
