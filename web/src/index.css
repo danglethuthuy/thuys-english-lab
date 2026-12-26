@@ -25,6 +25,10 @@
 }
 @keyframes pop { 0% { transform: scale(0) rotate(-20deg); opacity: 0; } 60% { transform: scale(1.25) rotate(8deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } } .pop { animation: pop .42s cubic-bezier(.2,1.3,.5,1) both; }
 @keyframes shake { 10%,90% { transform: translateX(-2px); } 30%,70% { transform: translateX(4px); } 50% { transform: translateX(-6px); } } .shake { animation: shake .4s ease; }
+@keyframes popout { to { transform: scale(1.7) rotate(8deg); opacity: 0; } } .popout { animation: popout .45s ease forwards; }
+@keyframes floataway { to { transform: translateY(-40px); opacity: 0; } } .floataway { animation: floataway .5s ease forwards; }
+@keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } } .bob { animation: bob 1.6s ease-in-out infinite; }
+@keyframes wag { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } } .wag { animation: wag .5s ease-in-out 3; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } } .toast { animation: rise 0.2s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 @media print { aside, header, .no-print { display: none !important; } }
