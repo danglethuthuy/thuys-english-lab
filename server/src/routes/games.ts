@@ -10,6 +10,6 @@ games.get('/my/games', S, async (req, res) => {
   const vm = new Map(v.map((x) => [x.grade, x.n])), gm = new Map(g.map((x) => [x.grade, x.n]));
   res.json(GRADES.map((grade) => ({ grade, vocab: vm.get(grade) ?? 0, grammar: gm.get(grade) ?? 0 })).filter((x) => x.vocab >= 4 || x.grammar >= 1));
 });
-const grade = z.coerce.number().int().min(9).max(12);
+const grade = z.coerce.number().int().min(0).max(12);
 games.get('/my/games/vocab', S, async (req, res) => { const gr = parse(grade, req.query.grade); res.json({ words: await q(`SELECT v.word, v.meaning, v.image_file_id FROM vocabulary v JOIN vocab_sets s ON s.id=v.set_id WHERE s.grade=$2 AND ${seen} AND v.word<>'' AND v.meaning<>'' ORDER BY random() LIMIT 90`, [req.user!.id, gr]) }); });
 games.get('/my/games/grammar', S, async (req, res) => { const gr = parse(grade, req.query.grade); res.json({ questions: await q(`SELECT q.id, q.stem, q.explanation, (SELECT json_agg(json_build_object('content',o.content,'correct',o.is_correct) ORDER BY o.position) FROM answer_options o WHERE o.question_id=q.id) AS options FROM questions q JOIN exams e ON e.id=q.exam_id WHERE e.grade=$1 AND ${GWHERE} ORDER BY random() LIMIT 40`, [gr]) }); });

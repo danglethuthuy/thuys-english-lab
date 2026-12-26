@@ -10,9 +10,9 @@ test('1. Thiết lập và đăng nhập giáo viên', async () => {
   await T.ok('POST', '/auth/logout', {}); assert.equal((await T.call('GET', '/classes')).status, 401); assert.equal((await T.call('POST', '/auth/login', { username: 'cothuy', password: 'sai' })).status, 401); await T.ok('POST', '/auth/login', { username: 'COTHUY', password: 'mat-khau-dai-1' });
   const u = (await sql('SELECT password_hash FROM users'))[0]; assert.match(u.passwordHash, /^scrypt\$/); assert.ok(!u.passwordHash.includes('mat-khau'));
 });
-test('Khối 9 được hỗ trợ, khối 8 bị từ chối', async () => {
+test('Khối 0-12 được hỗ trợ, khối 13 bị từ chối', async () => {
   const c = await T.ok('POST', '/classes', { name: '9A1', grade: 9, schoolYear: '2026-2027' }); assert.equal(c.grade, 9); st.cls9 = c.id;
-  assert.equal((await T.call('POST', '/classes', { name: '8A1', grade: 8, schoolYear: '2026-2027' })).status, 400);
+  assert.equal((await T.call('POST', '/classes', { name: '13A1', grade: 13, schoolYear: '2026-2027' })).status, 400);
   const e = await T.ok('POST', '/exams', { title: 'Đề khối 9', grade: 9 }); assert.equal(e.grade ?? (await T.ok('GET', '/exams/' + e.id)).grade, 9);
   const v = await T.ok('POST', '/vocab', { title: 'Từ khối 9', grade: 9, visibility: 'hidden', classIds: [] }); assert.ok(v.id);
   await T.ok('DELETE', '/classes/' + c.id); await T.ok('DELETE', '/exams/' + e.id); await T.ok('DELETE', '/vocab/' + v.id);
@@ -138,7 +138,7 @@ test('Trò chơi theo khối: bóng bay (từ vựng) và cho cún ăn (ngữ ph
   const games = await G.ok('GET', '/my/games'); const g11 = games.find((x: any) => x.grade === 11); assert.ok(g11, 'khối 11 có trò chơi'); assert.ok(g11.vocab >= 4); assert.ok(g11.grammar >= 1);
   const vw = await G.ok('GET', '/my/games/vocab?grade=11'); assert.ok(vw.words.length >= 4); assert.ok(vw.words[0].word && vw.words[0].meaning);
   const gq = await G.ok('GET', '/my/games/grammar?grade=11'); assert.ok(gq.questions.length >= 1); assert.equal(gq.questions[0].options.filter((o: any) => o.correct).length, 1, 'mỗi câu trò chơi có đúng một đáp án');
-  assert.equal((await G.call('GET', '/my/games/vocab?grade=8')).status, 400, 'khối ngoài 9-12 bị từ chối');
+  assert.equal((await G.call('GET', '/my/games/vocab?grade=13')).status, 400, 'khối ngoài 9-12 bị từ chối');
   assert.equal((await new Client(h.base).call('GET', '/my/games')).status, 401);
   const e2 = await T.ok('GET', '/exams/' + st.exam); await T.ok('PUT', '/exams/' + st.exam, { ...e2, grade: 11, isGame: false, status: 'ready' }); assert.ok(!(await G.ok('GET', '/my/games')).some((x: any) => x.grade === 11 && x.grammar >= 1), 'tắt cờ trò chơi thì đề không còn trong trò chơi'); await T.ok('DELETE', '/vocab/' + vs.id);
 });
