@@ -53,25 +53,37 @@ await step('Luyện tập trắc nghiệm: báo đúng và hiệu ứng tung hô
   await A.getByText('Great job! You completed the assignment.').waitFor(); await A.getByText('Đúng 10/10 câu').waitFor();
 });
 await step('Trò chơi theo khối: Chọc bóng bay và Cho cún ăn', async () => {
-  await T.goto('/exams'); await T.getByRole('link', { name: /Luyện tập Unit 1/ }).click(); await T.getByLabel('Tên đề').waitFor(); await T.getByLabel('Khối').selectOption('11'); await T.getByText('Cho học sinh luyện dưới dạng trò chơi').click(); await T.getByRole('button', { name: 'Lưu thay đổi' }).click(); await T.getByText('Đã lưu đề.').waitFor();
-  await T.goto('/vocabulary'); await T.getByRole('button', { name: 'Tạo bộ từ' }).first().click(); await T.getByLabel('Tên bộ từ').fill('Trò chơi Khối 11'); await T.getByRole('dialog').getByLabel('Khối').selectOption('11'); await T.getByText('Tất cả học sinh').click(); await T.getByRole('dialog').getByRole('button', { name: 'Tạo bộ từ' }).click();
+  await T.goto('/exams'); await T.getByRole('link', { name: /Luyện tập Unit 1/ }).click(); await T.getByLabel('Tên đề').waitFor(); await T.getByLabel('Khối').selectOption('10'); await T.getByText('Cho học sinh luyện dưới dạng trò chơi').click(); await T.getByRole('button', { name: 'Lưu thay đổi' }).click(); await T.getByText('Đã lưu đề.').waitFor();
+  await T.goto('/vocabulary'); await T.getByRole('button', { name: 'Tạo bộ từ' }).first().click(); await T.getByLabel('Tên bộ từ').fill('Trò chơi Khối 10'); await T.getByRole('dialog').getByLabel('Khối').selectOption('10'); await T.getByText('Tất cả học sinh').click(); await T.getByRole('dialog').getByRole('button', { name: 'Tạo bộ từ' }).click();
   await T.getByRole('button', { name: 'Dán từ Word hoặc Excel' }).click(); await T.getByRole('textbox', { name: 'Bảng từ' }).fill('Word\tMeaning\napple\tquả táo\nbook\tquyển sách\nriver\tdòng sông\nmuscle\tcơ bắp'); await T.getByRole('button', { name: 'Thêm 4 từ' }).click(); await T.getByText('Đã lưu danh sách từ.').waitFor();
-  await A.goto('/games'); await A.getByRole('heading', { name: 'Khối 11' }).waitFor(); await shot(A, '50-tro-choi');
+  await A.goto('/games'); await A.getByRole('heading', { name: 'Khối 10' }).waitFor(); await shot(A, '50-tro-choi');
   const playOne = async () => { for (let k = 0; k < 4; k++) { const adv = A.getByRole('button', { name: /Câu tiếp theo|Kết thúc/ }); if (await adv.count()) { await adv.click(); return; } const opts = A.locator('[data-opts] button:not([disabled])'); if (!(await opts.count())) return; await opts.first().click(); await A.waitForTimeout(150); } };
   await A.getByRole('button', { name: /Chọc bóng bay/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await A.waitForTimeout(200); await shot(A, '51-bong-bay'); for (let i = 0; i < 60 && !(await A.getByText('Hoàn thành!').count()); i++) { const o = A.locator('[data-opts] button:not([disabled])'); if (await o.count()) await o.first().click(); await A.waitForTimeout(400); } await A.getByText('Hoàn thành!').waitFor(); await A.getByText('Hoàn thành!').waitFor();
   await A.getByRole('button', { name: 'Trò chơi khác' }).click(); await A.getByRole('button', { name: /Cho cún ăn/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await shot(A, '52-cho-cun-an'); for (let k = 0; k < 4 && !(await A.locator('[data-done]').count()); k++) { await A.locator('[data-opts] button:not([disabled])').first().click(); await A.waitForTimeout(150); } await A.keyboard.press('Space'); await A.getByText(/^Câu 2\//).waitFor(); for (let i = 0; i < 12 && !(await A.getByText('Hoàn thành!').count()); i++) await playOne(); await A.getByText('Hoàn thành!').waitFor();
 });
 await step('Khối học: Unit × kỹ năng + trò chơi trong khối', async () => {
   await A.goto('/khoi'); await A.getByRole('heading', { name: 'Khối học' }).waitFor(); await shot(A, '53-khoi-hoc');
-  await A.getByRole('link', { name: /Khối 11/ }).first().click(); await A.getByRole('heading', { name: 'Khối 11', exact: true }).waitFor();
-  await A.getByRole('button', { name: /Unit 1\b/ }).first().click(); await A.getByText('Đọc (Reading)').first().waitFor(); await shot(A, '54-khoi-11');
-  await A.getByRole('button', { name: /Chọc bóng bay/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await A.getByRole('button', { name: 'Thoát' }).click(); await A.getByRole('heading', { name: 'Khối 11', exact: true }).waitFor();
+  await A.getByRole('link', { name: /Khối 10/ }).first().click(); await A.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();
+  await A.getByRole('button', { name: /Unit 1\b/ }).first().click(); await A.getByText('Đọc (Reading)').first().waitFor(); await shot(A, '54-khoi-10');
+  await A.getByRole('button', { name: /Chọc bóng bay/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await A.getByRole('button', { name: 'Thoát' }).click(); await A.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();
 });
-await step('Lịch học: giáo viên cập nhật, học sinh xem', async () => {
-  await T.goto('/schedule'); await T.getByRole('button', { name: 'Thêm dòng' }).click(); const row = T.locator('tbody tr').last();
-  await row.getByPlaceholder('Thứ 2 / 02-01').fill('Thứ 2'); await row.getByPlaceholder(/18:00/).fill('18:00–19:30'); await row.getByPlaceholder('Unit 1 – Vocabulary').fill('Unit 1 – Từ vựng');
-  await T.getByRole('button', { name: 'Lưu lịch' }).click(); await T.getByText('Đã lưu lịch học.').waitFor();
-  await A.goto('/schedule'); await A.getByText('Unit 1 – Từ vựng').waitFor(); await shot(A, '55-lich-hoc');
+await step('Học sinh chỉ thấy khối của lớp mình', async () => {
+  await A.goto('/khoi'); await A.getByRole('heading', { name: 'Khối học' }).waitFor(); await A.getByRole('link', { name: /Khối 10/ }).first().waitFor();
+  assert.equal(await A.getByRole('link', { name: /Khối 11/ }).count(), 0); assert.equal(await A.getByRole('link', { name: /Khối 12/ }).count(), 0);
+  await A.goto('/khoi/11'); await A.getByText('không thuộc lớp của em').waitFor(); await A.goto('/khoi/10'); await A.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();
+});
+await step('Khối 12: tab Chuyên đề ngữ pháp và Bộ đề', async () => {
+  await T.goto('/library'); await T.getByRole('button', { name: /Tải tài liệu/ }).first().click(); const d = T.getByRole('dialog'); await d.locator('input[type=file]').setInputFiles(await save('Chuyen de Thi.docx', F.make([F.P('Thì hiện tại đơn và hiện tại tiếp diễn')]))); await d.getByLabel('Khối').selectOption('12'); await d.getByLabel('Khu vực').selectOption('grammar'); await d.getByLabel('Danh mục').selectOption('Grammar'); await d.getByText('Tất cả học sinh').click(); await T.getByRole('button', { name: 'Tải lên' }).click(); await T.getByRole('button', { name: 'Chuyen de Thi', exact: true }).waitFor();
+  await T.goto('/khoi/12'); await T.getByRole('heading', { name: 'Khối 12', exact: true }).waitFor(); await T.getByRole('button', { name: /Chuyên đề ngữ pháp/ }).click(); await T.getByText('Chuyen de Thi').waitFor(); await T.getByRole('button', { name: /Bộ đề luyện test/ }).waitFor(); await shot(T, '55-khoi-12');
+});
+await step('Thời khóa biểu: giáo viên lập lưới, học sinh xem', async () => {
+  await T.goto('/schedule'); await T.getByRole('heading', { name: 'Weekly Class Schedule' }).waitFor();
+  // nhập tiết vào ô ngày Thứ Hai của hàng giờ đầu tiên (lưới mặc định 07:00–12:00)
+  const cell = T.locator('tbody tr').first().locator('input').nth(1); await cell.fill('Khối 10 – Unit 1');
+  await T.getByRole('button', { name: 'Lưu', exact: true }).click(); await T.getByText('Đã lưu thời khóa biểu.').waitFor();
+  // thêm một khung giờ mới
+  await T.getByRole('button', { name: 'Thêm khung giờ' }).click(); await T.getByText('Đã cập nhật khung giờ.').waitFor();
+  await A.goto('/schedule'); await A.getByText('Khối 10 – Unit 1').waitFor(); await shot(A, '55-lich-hoc');
 });
 await step('Thông báo đến học sinh', async () => { await T.goto('/notifications'); await T.getByLabel('Tiêu đề').fill('Ôn tập Unit 1'); await T.getByRole('button', { name: 'Gửi thông báo' }).click(); await T.getByText('Đã gửi cho 5 học sinh.').waitFor(); await A.goto('/notifications'); await A.getByText('Ôn tập Unit 1').waitFor(); });
 await step('14. Dữ liệu còn nguyên sau khi đăng xuất và đăng nhập lại', async () => { await A.goto('/'); await A.getByRole('button', { name: 'Đăng xuất' }).click(); await login(A, 'HS001', 'mat-khau-rieng-1'); await A.getByRole('heading', { name: 'Student Dashboard' }).waitFor(); await A.goto('/history'); await A.getByText('Kiểm tra Unit 1').waitFor(); await T.getByRole('button', { name: 'Đăng xuất' }).click(); await login(T, 'cothuy', 'mat-khau-dai-1'); await T.getByRole('heading', { name: 'Teacher Dashboard' }).waitFor(); await T.goto('/classes'); await T.getByRole('link', { name: '10A1' }).waitFor(); });
