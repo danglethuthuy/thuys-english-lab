@@ -24,9 +24,27 @@ materials.get('/materials/:id/events', need('teacher'), async (req, res) => { re
 async function visible(req: any) { const s = req.user!.role === 'student'; const m = await one(`SELECT ${sel} FROM learning_materials m JOIN files f ON f.id=m.file_id WHERE m.id=$1 AND ${s ? canSee('m', 'material_classes', 'material_id', '$2') : '$2::uuid IS NOT NULL AND m.archived_at IS NULL'}`, [id(req), req.user!.id]); if (!m) throw notFound('Tài liệu không tồn tại hoặc chưa được chia sẻ với bạn.'); return m; }
 const track = (req: any, m: any, a: string) => (req.user!.role === 'student' ? q('INSERT INTO material_events(material_id,user_id,action) VALUES ($1,$2,$3)', [m.id, req.user!.id, a]) : null);
 /** xem trước: PDF/ảnh/âm thanh mở trực tiếp; Word, Excel, PowerPoint được đổi sang HTML để đọc nhanh */
+const SK = (t: string): string | null => { const s = t.toLowerCase(); if (/vocabulary|từ vựng/.test(s)) return 'vocabulary'; if (/reading|đọc hiểu|đọc/.test(s)) return 'reading'; if (/speaking|luyện nói|\bnói\b/.test(s)) return 'speaking'; if (/listening|luyện nghe|\bnghe\b/.test(s)) return 'listening'; if (/writing|luyện viết|\bviết\b/.test(s)) return 'writing'; if (/review|looking back|ôn tập|revision/.test(s)) return 'review'; if (/\btest\b|kiểm tra|progress check/.test(s)) return 'test'; return null; };
+// Phân tích file Word thành từng khối để giáo viên tách theo kỹ năng
+materials.post('/materials/parse', need('teacher'), upload('file'), async (req, res) => {
+  if (!req.file) throw bad('Hãy chọn file Word (.docx).');
+  if (!req.file.originalname.toLowerCase().endsWith('.docx')) throw bad('Chức năng tách theo kỹ năng chỉ hỗ trợ file Word (.docx).');
+  let d; try { d = await readDocx(req.file.buffer); } catch { throw bad('Không đọc được file Word này.'); }
+  const img = (h: string) => h.replace(/<img src="docimg:([^"]+)"[^>]*>/g, (_m, k) => { const i = d.images.get(k); return i?.displayable && i.data.length < 3e6 ? `<img src="data:${i.mime};base64,${i.data.toString('base64')}" alt="">` : '<i>[hình]</i>'; });
+  const blocks = d.blocks.map((bl) => { const html = img(blocksHtml([bl])); const text = html.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim(); const head = !!text && text.length <= 70 && ((/[A-ZÀ-Ỹ]/.test(text) && text === text.toUpperCase()) || SK(text) != null); return { html, text: text.slice(0, 160), head, skill: head ? SK(text) : null }; }).filter((x) => x.html.replace(/<[^>]+>/g, '').trim() || /<img/.test(x.html));
+  if (!blocks.length) throw bad('File không có nội dung để tách.');
+  res.json({ blocks });
+});
+const splitBody = z.object({ grade: z.number().int().min(0).max(12).nullable().default(null), unitNo: z.number().int().min(1).max(10).nullable().default(null), visibility: z.enum(['hidden', 'all', 'classes']), classIds: z.array(uuid).max(100).default([]), sections: z.array(z.object({ title: z.string().trim().min(1).max(200), skill: z.enum(['vocabulary', 'reading', 'speaking', 'listening', 'writing', 'review', 'test']).nullable().default(null), html: z.string().max(800000) })).min(1).max(30) }).refine((b) => b.visibility !== 'classes' || b.classIds.length > 0, 'Hãy chọn ít nhất một lớp được xem.');
+// Tạo nhiều tài liệu từ các phần đã tách
+materials.post('/materials/split', need('teacher'), async (req, res) => {
+  const b = parse(splitBody, req.body);
+  const ids = await tx(async (c) => { const out: string[] = []; for (const s of b.sections) { const doc = `<!doctype html><meta charset="utf-8"><div>${s.html}</div>`; const f = await saveFile('material', `${s.title}.html`.slice(0, 190), 'text/html', Buffer.from(doc, 'utf8'), c); const r = await one(`INSERT INTO learning_materials(file_id,title,description,grade,unit,unit_no,skill,section,category,visibility) VALUES ($1,$2,'',$3,$4,$5,$6,NULL,'General',$7) RETURNING id`, [f, s.title, b.grade, b.unitNo ? `Unit ${b.unitNo}` : '', b.unitNo, s.skill, b.visibility], c); await setClasses(c, r.id, { visibility: b.visibility, classIds: b.classIds } as any); out.push(r.id); } await logActivity(req.user!.id, 'material', `đã tách tài liệu thành ${b.sections.length} phần theo kỹ năng`, '/library', c); return out; });
+  res.json({ count: ids.length, ids });
+});
 materials.get('/materials/:id/preview', need(), async (req, res) => {
   const m = await visible(req); await track(req, m, 'view'); const ext = m.fileName.split('.').pop()!.toLowerCase(); const out: any = { ...m, kind: 'none' };
-  if (m.mime === 'application/pdf') out.kind = 'pdf'; else if (m.mime.startsWith('image/')) out.kind = 'image'; else if (m.mime.startsWith('audio/')) out.kind = 'audio';
+  if (m.mime === 'application/pdf') out.kind = 'pdf'; else if (m.mime.startsWith('image/')) out.kind = 'image'; else if (m.mime.startsWith('audio/')) out.kind = 'audio'; else if (m.mime === 'text/html') { const b = await getBlob(m.fileId); out.html = b?.toString('utf8') ?? ''; out.kind = 'html'; }
   else if (['docx', 'xlsx', 'pptx'].includes(ext)) { const b = await getBlob(m.fileId); if (b) try { out.html = await officeHtml(ext, b); out.kind = 'html'; } catch { out.kind = 'none'; } } res.json(out);
 });
 async function officeHtml(ext: string, b: Buffer): Promise<string> {
