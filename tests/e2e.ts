@@ -81,6 +81,14 @@ await step('Mỗi khối có 4 tab kiểm tra định kỳ', async () => {
   await T.goto('/khoi/10'); await T.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();
   for (const t of [/giữa kỳ I /, /giữa kỳ II/, /cuối kỳ I /, /cuối kỳ II/]) await T.getByRole('button', { name: t }).waitFor();
 });
+await step('Thêm nội dung dán văn bản thẳng vào ô kỹ năng', async () => {
+  await T.goto('/khoi/10'); await T.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();
+  await T.getByRole('button', { name: /Unit 1\b/ }).first().click(); await T.getByText('Đọc (Reading)').first().waitFor();
+  await T.getByRole('button', { name: /Thêm nội dung/ }).first().click(); const d = T.getByRole('dialog');
+  await d.getByLabel('Tiêu đề').fill('Từ vựng nhanh U1'); await d.getByLabel('Nội dung').fill('apple – quả táo\nbook – quyển sách');
+  await d.getByRole('button', { name: /Lưu vào/ }).click(); await T.getByText('Đã thêm nội dung.').waitFor();
+  await T.getByRole('button', { name: 'Từ vựng nhanh U1', exact: true }).waitFor(); await shot(T, '58-them-van-ban');
+});
 await step('Thời khóa biểu: giáo viên lập lưới, học sinh xem', async () => {
   await T.goto('/schedule'); await T.getByRole('heading', { name: 'Weekly Class Schedule' }).waitFor();
   // nhập tiết vào ô ngày Thứ Hai của hàng giờ đầu tiên (lưới mặc định 07:00–12:00)

@@ -35,6 +35,15 @@ materials.post('/materials/parse', need('teacher'), upload('file'), async (req, 
   if (!blocks.length) throw bad('File không có nội dung để tách.');
   res.json({ blocks });
 });
+const textBody = z.object({ grade: z.number().int().min(0).max(12).nullable().default(null), unitNo: z.number().int().min(1).max(10).nullable().default(null), skill: z.enum(['vocabulary', 'reading', 'speaking', 'listening', 'writing', 'review', 'test']).nullable().default(null), section: z.enum(['grammar', 'exams', 'mid1', 'mid2', 'final1', 'final2']).nullable().default(null), title: z.string().trim().min(1).max(200), text: z.string().trim().min(1).max(50000), visibility: z.enum(['hidden', 'all', 'classes']).default('all'), classIds: z.array(uuid).max(100).default([]) });
+// Thêm nội dung dạng văn bản thẳng vào một ô kỹ năng (không cần tải file Word)
+materials.post('/materials/text', need('teacher'), async (req, res) => {
+  const b = parse(textBody, req.body);
+  const html = b.text.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const doc = `<!doctype html><meta charset="utf-8"><div>${html}</div>`;
+  const mid = await tx(async (c) => { const f = await saveFile('material', `${b.title}.html`.slice(0, 190), 'text/html', Buffer.from(doc, 'utf8'), c); const m = await one(`INSERT INTO learning_materials(file_id,title,description,grade,unit,unit_no,skill,section,category,visibility) VALUES ($1,$2,'',$3,$4,$5,$6,$7,'General',$8) RETURNING id`, [f, b.title, b.grade, b.unitNo ? `Unit ${b.unitNo}` : '', b.unitNo, b.skill, b.section, b.visibility], c); await setClasses(c, m.id, { visibility: b.visibility, classIds: b.classIds } as any); return m.id; });
+  res.json({ id: mid });
+});
 const splitBody = z.object({ grade: z.number().int().min(0).max(12).nullable().default(null), unitNo: z.number().int().min(1).max(10).nullable().default(null), visibility: z.enum(['hidden', 'all', 'classes']), classIds: z.array(uuid).max(100).default([]), sections: z.array(z.object({ title: z.string().trim().min(1).max(200), skill: z.enum(['vocabulary', 'reading', 'speaking', 'listening', 'writing', 'review', 'test']).nullable().default(null), html: z.string().max(800000) })).min(1).max(30) }).refine((b) => b.visibility !== 'classes' || b.classIds.length > 0, 'Hãy chọn ít nhất một lớp được xem.');
 // Tạo nhiều tài liệu từ các phần đã tách
 materials.post('/materials/split', need('teacher'), async (req, res) => {
