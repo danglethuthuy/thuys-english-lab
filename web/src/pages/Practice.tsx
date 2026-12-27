@@ -2,7 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react'; import { Link, use
 import { get, post, put, isChoice, normAnswer } from '../api'; import { AudioPlayer, Btn, btnClass, Empty, Loading, Notice, Rich, useUi } from '../ui'; import { Mark, Lumi } from '../brand'; import { celebrate, playWrong, sound, setSound } from '../celebrate';
 interface QS { wrong: string[]; text: string; done: boolean; reveal: boolean }
 const blank: QS = { wrong: [], text: '', done: false, reveal: false };
-const canCheck = (q: any) => isChoice(q.type) || ((q.type === 'fill_blank' || q.type === 'short_answer' || q.type === 'sentence_transformation') && q.acceptedAnswers?.length > 0);
+const canCheck = (q: any) => isChoice(q.type) || ((q.type === 'fill_blank' || q.type === 'short_answer' || q.type === 'sentence_transformation' || q.type === 'word_order') && q.acceptedAnswers?.length > 0);
+function PWordOrder({ q, cur, set }: { q: any; cur: any; set: (f: (x: any) => any) => void }) {
+  const built: string[] = cur.text.trim() ? cur.text.trim().split(/\s+/) : [];
+  const remaining: string[] = [...(q.words ?? [])];
+  for (const w of built) { const k = remaining.indexOf(w); if (k >= 0) remaining.splice(k, 1); }
+  const put = (w: string) => set((x) => ({ ...x, text: [...(x.text.trim() ? x.text.trim().split(/\s+/) : []), w].join(' '), reveal: false }));
+  const take = (i: number) => set((x) => { const b = x.text.trim() ? x.text.trim().split(/\s+/) : []; b.splice(i, 1); return { ...x, text: b.join(' '), reveal: false }; });
+  return <div className="mt-4 space-y-3">
+    <div className="min-h-12 rounded-xl border-2 border-dashed border-[#b9ccd8] bg-white p-2"><div className="flex flex-wrap gap-2">{built.length ? built.map((w, i) => <button type="button" key={i} disabled={cur.done} onClick={() => take(i)} className="rounded-lg bg-ocean px-3 py-1.5 text-sm font-medium text-white disabled:opacity-70">{w}</button>) : <span className="px-1 py-1.5 text-sm text-slate">Chạm từ bên dưới để xếp câu…</span>}</div></div>
+    {!cur.done && <div className="flex flex-wrap gap-2">{remaining.map((w, i) => <button type="button" key={i} onClick={() => put(w)} className="rounded-lg border border-[#c6d6e0] bg-mist px-3 py-1.5 text-sm font-medium hover:border-lagoon">{w}</button>)}</div>}
+  </div>;
+}
 export function Practice() {
   const { id = '' } = useParams(); const nav = useNavigate(); const ui = useUi(); const [s, setS] = useState<any>(null), [err, setErr] = useState('');
   const [i, setI] = useState(0); const [st, setSt] = useState<Record<string, QS>>({}); const [muted, setMuted] = useState(!sound.on); const [sending, setSending] = useState(false); const saved = useRef<Record<string, string[]>>({});
@@ -34,6 +45,7 @@ export function Practice() {
           return <button key={o.id} type="button" disabled={cur.done || (single && wrong)} aria-pressed={picked} onClick={(e) => (multiHint && !cur.done ? set((x) => ({ ...x, wrong: x.wrong.includes(o.id) ? x.wrong.filter((y) => y !== o.id) : [...x.wrong, o.id] })) : pickSingle(o, e.currentTarget))} className={`relative flex min-h-13 w-full items-start gap-3 rounded-xl border-2 px-3 py-2.5 text-left transition-colors ${showRight ? 'border-ok bg-ok-soft' : wrong && single ? 'border-bad bg-bad-soft opacity-70' : picked ? 'border-ocean bg-mist' : 'border-[#c6d6e0] bg-white hover:border-lagoon'}`}>
             <span className={`grid size-8 shrink-0 place-items-center rounded-full border-2 text-sm font-semibold ${showRight ? 'border-ok bg-ok text-white' : wrong && single ? 'border-bad bg-bad text-white' : picked ? 'border-ocean bg-ocean text-white' : 'border-[#9db4c3]'}`}>{showRight ? <Check size={17} strokeWidth={3} /> : wrong && single ? <X size={17} strokeWidth={3} /> : o.label}</span>
             <Rich html={o.content} className="min-w-0 pt-0.5" />{cur.done && o.isCorrect && <span className="pop pointer-events-none absolute -right-2 -top-3 text-gold"><PartyPopper size={30} fill="#f7eed8" /></span>}</button>; })}</div>
+          : q.type === 'word_order' ? <>{<PWordOrder q={q} cur={cur} set={set} />}{cur.done && <span className="pop mt-2 inline-flex items-center gap-1 font-medium text-ok"><PartyPopper size={20} />Chính xác!</span>}</>
           : <div className="mt-4"><input className="input" placeholder="Nhập câu trả lời" value={cur.text} disabled={cur.done} spellCheck={false} autoCapitalize="none" onChange={(e) => set((x) => ({ ...x, text: e.target.value, reveal: false }))} onKeyDown={(e) => { if (e.key === 'Enter' && !cur.done) checkText(e.currentTarget); }} />{cur.done && <span className="pop mt-2 inline-flex items-center gap-1 font-medium text-ok"><PartyPopper size={20} />Chính xác!</span>}</div>}
         {cur.done ? <Notice kind="ok" className="mt-4">Đúng rồi! {q.explanation ? <span><Rich html={q.explanation} className="inline" /></span> : 'Làm tiếp câu sau nhé.'}</Notice>
           : cur.reveal && <div className="mt-4 space-y-2">{cur.wrong.length > 0 && <Notice kind="warn">Chưa đúng, thử lại nhé.</Notice>}{!isChoice(q.type) && <p className="text-[0.95rem]"><span className="text-slate">Đáp án tham khảo: </span><b className="font-medium">{q.acceptedAnswers.join(' hoặc ')}</b> {q.explanation && <Rich html={q.explanation} className="mt-1" />}</p>}</div>}

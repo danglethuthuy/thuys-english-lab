@@ -76,6 +76,10 @@ await step('Khối 12: tab Chuyên đề ngữ pháp và Bộ đề', async () =
   await T.goto('/library'); await T.getByRole('button', { name: /Tải tài liệu/ }).first().click(); const d = T.getByRole('dialog'); await d.locator('input[type=file]').setInputFiles(await save('Chuyen de Thi.docx', F.make([F.P('Thì hiện tại đơn và hiện tại tiếp diễn')]))); await d.getByLabel('Khối').selectOption('12'); await d.getByLabel('Khu vực').selectOption('grammar'); await d.getByLabel('Danh mục').selectOption('Grammar'); await d.getByText('Tất cả học sinh').click(); await T.getByRole('button', { name: 'Tải lên' }).click(); await T.getByRole('button', { name: 'Chuyen de Thi', exact: true }).waitFor();
   await T.goto('/khoi/12'); await T.getByRole('heading', { name: 'Khối 12', exact: true }).waitFor(); await T.getByRole('button', { name: /Chuyên đề ngữ pháp/ }).click(); await T.getByText('Chuyen de Thi').waitFor(); await T.getByRole('button', { name: /Bộ đề luyện test/ }).waitFor(); await shot(T, '55-khoi-12');
 });
+await step('Mỗi khối có 4 tab kiểm tra định kỳ', async () => {
+  await T.goto('/khoi/10'); await T.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();
+  for (const t of [/giữa kỳ I /, /giữa kỳ II/, /cuối kỳ I /, /cuối kỳ II/]) await T.getByRole('button', { name: t }).waitFor();
+});
 await step('Thời khóa biểu: giáo viên lập lưới, học sinh xem', async () => {
   await T.goto('/schedule'); await T.getByRole('heading', { name: 'Weekly Class Schedule' }).waitFor();
   // nhập tiết vào ô ngày Thứ Hai của hàng giờ đầu tiên (lưới mặc định 07:00–12:00)

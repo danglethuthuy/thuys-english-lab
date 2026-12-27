@@ -6,7 +6,7 @@ export interface GQ { id: string; type: string; points: number; acceptedAnswers:
 /** null = cần giáo viên chấm */
 export function gradeOne(x: GQ, a: { optionIds: string[]; textAnswer: string } | undefined): boolean | null {
   if (CHOICE.has(x.type)) { const s = new Set(a?.optionIds ?? []); return x.correct.length > 0 && s.size === x.correct.length && x.correct.every((c) => s.has(c)); }
-  const t = normAnswer(a?.textAnswer ?? ''); if (!t) return false; if (x.type !== 'essay' && x.acceptedAnswers.some((v) => normAnswer(v) === t)) return true; return x.type === 'fill_blank' ? false : null;
+  const t = normAnswer(a?.textAnswer ?? ''); if (!t) return false; if (x.type !== 'essay' && x.acceptedAnswers.some((v) => normAnswer(v) === t)) return true; return x.type === 'fill_blank' || x.type === 'word_order' ? false : null;
 }
 export const examKey = (examId: string, db: Db) => q<GQ>(`SELECT q.id,q.type,q.points,q.accepted_answers,COALESCE((SELECT array_agg(o.id) FROM answer_options o WHERE o.question_id=q.id AND o.is_correct),'{}') AS correct FROM questions q WHERE q.exam_id=$1`, [examId], db);
 /** chấm (hoặc chấm lại) một bài; điểm giáo viên đã chấm tay được giữ nguyên */
