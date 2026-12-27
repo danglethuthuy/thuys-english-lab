@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'; import { Link, use
 import { get, post, put, isChoice, normAnswer } from '../api'; import { AudioPlayer, Btn, btnClass, Empty, Loading, Notice, Rich, useUi } from '../ui'; import { Mark, Lumi } from '../brand'; import { celebrate, playWrong, sound, setSound } from '../celebrate';
 interface QS { wrong: string[]; text: string; done: boolean; reveal: boolean }
 const blank: QS = { wrong: [], text: '', done: false, reveal: false };
-const canCheck = (q: any) => isChoice(q.type) || ((q.type === 'fill_blank' || q.type === 'short_answer' || q.type === 'sentence_transformation' || q.type === 'word_order') && q.acceptedAnswers?.length > 0);
+const canCheck = (q: any) => isChoice(q.type) || ((q.type === 'fill_blank' || q.type === 'short_answer' || q.type === 'sentence_transformation' || q.type === 'word_order' || q.type === 'picture_word') && q.acceptedAnswers?.length > 0);
 function PWordOrder({ q, cur, set }: { q: any; cur: any; set: (f: (x: any) => any) => void }) {
   const built: string[] = cur.text.trim() ? cur.text.trim().split(/\s+/) : [];
   const remaining: string[] = [...(q.words ?? [])];
@@ -16,7 +16,7 @@ function PWordOrder({ q, cur, set }: { q: any; cur: any; set: (f: (x: any) => an
 }
 export function Practice() {
   const { id = '' } = useParams(); const nav = useNavigate(); const ui = useUi(); const [s, setS] = useState<any>(null), [err, setErr] = useState('');
-  const [i, setI] = useState(0); const [st, setSt] = useState<Record<string, QS>>({}); const [muted, setMuted] = useState(!sound.on); const [sending, setSending] = useState(false); const saved = useRef<Record<string, string[]>>({});
+  const [i, setI] = useState(0); const [st, setSt] = useState<Record<string, QS>>({}); const [muted, setMuted] = useState(!sound.on); const [sending, setSending] = useState(false); const saved = useRef<Record<string, string[]>>({}); const adv = useRef<any>(null); useEffect(() => () => clearTimeout(adv.current), []);
   useEffect(() => { let live = true; get('/my/submissions/' + id).then((x) => { if (!live) return; if (x.status !== 'in_progress') { nav('/result/' + id, { replace: true }); return; } const map: Record<string, QS> = {}; const by = new Map(x.exam.questions.map((q: any) => [q.id, q])); for (const a of x.answers) { const q: any = by.get(a.questionId); if (!q) continue; const ok = isChoice(q.type) ? a.optionIds.length > 0 && q.options.filter((o: any) => o.isCorrect).every((o: any) => a.optionIds.includes(o.id)) && a.optionIds.length === q.options.filter((o: any) => o.isCorrect).length : q.acceptedAnswers?.some((v: string) => normAnswer(v) === normAnswer(a.text)); if (ok) { map[q.id] = { ...blank, done: true, text: a.text }; saved.current[q.id] = a.optionIds; } } setSt(map); setS(x); document.title = `${x.title} | THUY’S ENGLISH LAB`; }, (e) => live && setErr(e.message)); return () => { live = false; }; }, [id, nav]);
   const qs = useMemo(() => (s ? s.exam.questions.filter(canCheck) : []), [s]); const skipped = s ? s.exam.questions.length - qs.length : 0;
   const save = (q: any, optionIds: string[], text: string) => { saved.current[q.id] = optionIds; put(`/my/submissions/${id}/answers`, { answers: [{ questionId: q.id, optionIds, text, marked: false }] }).catch(() => {}); };
@@ -25,11 +25,11 @@ export function Practice() {
   const done = qs.filter((q: any) => st[q.id]?.done).length; const q = qs[i]; const cur = st[q?.id] ?? blank; const set = (f: (x: QS) => QS) => setSt((m) => ({ ...m, [q.id]: f(m[q.id] ?? blank) }));
   const toggleMute = () => { const on = muted; setSound(on); setMuted(!on); };
   const correctSet = q ? q.options.filter((o: any) => o.isCorrect) : []; const single = q && isChoice(q.type) && correctSet.length <= 1;
-  const win = (el?: HTMLElement | null) => { celebrate(el); };
+  const win = (el?: HTMLElement | null) => { celebrate(el); clearTimeout(adv.current); adv.current = setTimeout(() => next(), 1150); }; // trả lời đúng: tự chuyển sang câu tiếp theo
   const pickSingle = (o: any, el: HTMLElement) => { if (cur.done) return; if (o.isCorrect) { set((x) => ({ ...x, done: true, reveal: true })); save(q, [o.id], ''); win(el); } else { if (!cur.wrong.includes(o.id)) set((x) => ({ ...x, wrong: [...x.wrong, o.id], reveal: true })); playWrong(); } };
   const checkMulti = (btn: HTMLElement) => { const chosen = cur.wrong; const ok = chosen.length === correctSet.length && correctSet.every((o: any) => chosen.includes(o.id)); if (ok) { set((x) => ({ ...x, done: true, reveal: true })); save(q, chosen, ''); win(btn.closest('article')); } else { playWrong(); set((x) => ({ ...x, reveal: true })); } };
   const checkText = (btn: HTMLElement) => { const ok = q.acceptedAnswers.some((v: string) => normAnswer(v) === normAnswer(cur.text)); if (ok) { set((x) => ({ ...x, done: true })); save(q, [], cur.text); win(btn.closest('article')); } else { playWrong(); set((x) => ({ ...x, reveal: true })); } };
-  const next = () => { if (i < qs.length - 1) { setI(i + 1); window.scrollTo(0, 0); } else void finish(); };
+  const next = () => { clearTimeout(adv.current); if (i < qs.length - 1) { setI(i + 1); window.scrollTo(0, 0); } else void finish(); };
   const finish = async () => { setSending(true); const answers = qs.map((x: any) => ({ questionId: x.id, optionIds: saved.current[x.id] ?? [], text: st[x.id]?.text ?? '', marked: false })); try { await post(`/my/submissions/${id}/submit`, { answers }); nav('/result/' + id, { replace: true }); } catch (e: any) { setSending(false); ui.toast(e.message, 'bad'); } };
   if (!q) return <div className="grid min-h-dvh place-items-center p-6 text-center"><div><Lumi pose="read" className="mx-auto h-40" /><p className="mt-3 font-display text-xl font-bold">Bài này chưa có câu trắc nghiệm để luyện.</p><Link to="/assignments" className={`mt-5 ${btnClass()}`}>Về danh sách bài</Link></div></div>;
   const tracks = s.exam.audios.filter((a: any) => !a.sectionId || a.sectionId === q.sectionId); const multiHint = isChoice(q.type) && correctSet.length > 1; const sec = s.exam.sections.find((x: any) => x.id === q.sectionId); const pas = s.exam.passages.find((x: any) => x.id === q.passageId);

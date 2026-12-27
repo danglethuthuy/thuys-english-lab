@@ -96,6 +96,26 @@ test('Sắp xếp câu (word_order): chấm theo thứ tự từ, học sinh kh�
   await B.ok('POST', `/my/submissions/${s2.id}/submit`, { answers: [{ questionId: qid, text: 'the door by left been have suitcases' }] }); assert.equal((await B.ok('GET', '/my/submissions/' + s2.id)).grade.score, 0, 'sai thứ tự thì 0 điểm');
   await T.ok('DELETE', '/assignments/' + a.id); await T.ok('DELETE', '/assignments/' + a2.id); await T.ok('DELETE', '/exams/' + id);
 });
+test('Điền từ dưới hình (picture_word): chấm tự động như điền từ', async () => {
+  const { id } = await T.ok('POST', '/exams', { title: 'Nhìn hình đoán từ', grade: 10 }); const qid = crypto.randomUUID();
+  const qs = [{ id: qid, sectionId: null, passageId: null, label: '1', type: 'picture_word', skill: 'vocabulary', stem: '<p>Nhìn hình và viết từ:</p><p><img src="/api/files/x" alt=""></p>', acceptedAnswers: ['cat'], explanation: '', points: 1, confirmed: true, options: [] }];
+  await T.ok('PUT', '/exams/' + id, { title: 'Nhìn hình đoán từ', description: '', grade: 10, maxScore: 10, status: 'ready', version: 1, sections: [], passages: [], questions: qs });
+  const a = await T.ok('POST', '/assignments', base({ examId: id, title: 'Đoán từ', studentIds: [st.a.id] })); const s = await A.ok('POST', `/my/assignments/${a.id}/start`, {});
+  assert.doesNotMatch(JSON.stringify(await A.ok('GET', '/my/submissions/' + s.id)), /acceptedAnswers/, 'không lộ đáp án khi đang làm');
+  await A.ok('POST', `/my/submissions/${s.id}/submit`, { answers: [{ questionId: qid, text: ' Cat ' }] }); assert.equal((await A.ok('GET', '/my/submissions/' + s.id)).grade.score, 10, 'đúng từ, không phân biệt hoa/thường');
+  const a2 = await T.ok('POST', '/assignments', base({ examId: id, title: 'Đoán từ 2', studentIds: [st.b.id] })); const s2 = await B.ok('POST', `/my/assignments/${a2.id}/start`, {});
+  await B.ok('POST', `/my/submissions/${s2.id}/submit`, { answers: [{ questionId: qid, text: 'dog' }] }); assert.equal((await B.ok('GET', '/my/submissions/' + s2.id)).grade.score, 0, 'sai từ thì 0 điểm');
+  await T.ok('DELETE', '/assignments/' + a.id); await T.ok('DELETE', '/assignments/' + a2.id); await T.ok('DELETE', '/exams/' + id);
+});
+test('Nhập đề bằng cách dán văn bản', async () => {
+  assert.equal((await T.call('POST', '/exams/import-text', { text: '' })).status, 400);
+  assert.equal((await T.call('POST', '/exams/import-text', { text: 'Chỉ là văn bản không có câu hỏi.' })).body.code, 'NO_QUESTIONS');
+  const text = ['1. She ___ to school every day.', 'A. go  B. goes  C. going  D. gone', '2. They ___ football on Sunday.', 'A. plays  B. play  C. played  D. playing', '', 'Đáp án', '1-B  2-B'].join('\n');
+  const { id } = await T.ok('POST', '/exams/import-text', { text, title: 'Đề dán thử' }); const e = await T.ok('GET', '/exams/' + id);
+  assert.equal(e.questions.length, 2, 'nhận diện 2 câu từ văn bản dán vào'); assert.equal(e.title, 'Đề dán thử');
+  assert.ok(e.questions[0].options.some((o: any) => o.isCorrect), 'có lấy được đáp án');
+  await T.ok('DELETE', '/exams/' + id);
+});
 test('Tài liệu: kiểm tra loại file, phân quyền theo lớp, đếm lượt xem và tải', async () => {
   const meta = (x: any) => JSON.stringify({ title: 'Ngữ pháp Unit 1', category: 'Grammar', grade: 10, unit: 'Unit 1', visibility: 'classes', classIds: [st.cls2], ...x }); assert.equal((await T.call('POST', '/materials', form(Buffer.from('<script>'), 'x.pdf', { meta: meta({}) }))).status, 400); assert.equal((await T.call('POST', '/materials', form(Buffer.from('MZ'), 'x.exe', { meta: meta({}) }))).status, 400);
   const m = await T.ok('POST', '/materials', form(await F.make([F.P('Nội dung **quan trọng**')]), 'Tài liệu Unit 1.docx', { meta: meta({}) })); assert.equal((await A.ok('GET', '/materials')).length, 0); assert.equal((await A.call('GET', `/materials/${m.id}/download`)).status, 404); const f = (await T.ok('GET', '/materials'))[0]; assert.equal((await A.call('GET', '/files/' + f.fileId)).status, 404); assert.equal(f.fileName, 'Tài liệu Unit 1.docx');

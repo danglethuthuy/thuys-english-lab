@@ -1,6 +1,6 @@
-import { Router } from 'express'; import { z } from 'zod'; import { q, one, tx, type Db, pool } from '../db.js'; import { need, parse, id, notFound, bad, uuid, upload, HttpError, clean, plainText, logActivity } from '../http.js'; import { saveFile, detectType, dropFile } from '../storage.js'; import { importDocx } from '../exam-import/parser.js'; import { DocxError } from '../exam-import/docx.js'; import { regradeExam } from '../grading.js';
+import { Router } from 'express'; import { z } from 'zod'; import { q, one, tx, type Db, pool } from '../db.js'; import { need, parse, id, notFound, bad, uuid, upload, HttpError, clean, plainText, logActivity } from '../http.js'; import { saveFile, detectType, dropFile } from '../storage.js'; import { importDocx, parseBlocks } from '../exam-import/parser.js'; import { DocxError } from '../exam-import/docx.js'; import { regradeExam } from '../grading.js';
 export const exams = Router(); exams.use('/exams', need('teacher'));
-export const TYPES = ['multiple_choice', 'true_false', 'matching', 'fill_blank', 'error_identification', 'sentence_transformation', 'short_answer', 'essay', 'word_order'] as const;
+export const TYPES = ['multiple_choice', 'true_false', 'matching', 'fill_blank', 'error_identification', 'sentence_transformation', 'short_answer', 'essay', 'word_order', 'picture_word'] as const;
 const CHOICE = new Set(['multiple_choice', 'true_false', 'matching', 'error_identification']);
 export async function loadExam(eid: string, db: Db = pool, archivedToo = false) {
   const e = await one('SELECT e.*, f.name AS source_name, (SELECT count(*) FROM submissions s JOIN assignments a ON a.id=s.assignment_id WHERE a.exam_id=e.id) AS submission_count FROM exams e LEFT JOIN files f ON f.id=e.source_file_id WHERE e.id=$1' + (archivedToo ? '' : ' AND e.archived_at IS NULL'), [eid], db); if (!e) throw notFound('Không tìm thấy đề này.');
@@ -9,32 +9,41 @@ export async function loadExam(eid: string, db: Db = pool, archivedToo = false) 
   e.questions = await q(`SELECT q.*, COALESCE((SELECT json_agg(json_build_object('id',o.id,'label',o.label,'content',o.content,'isCorrect',o.is_correct) ORDER BY o.position) FROM answer_options o WHERE o.question_id=q.id),'[]') AS options FROM questions q WHERE exam_id=$1 ORDER BY position`, [eid], db); return e;
 }
 /** lý do một câu chưa thể dùng để giao bài */
-export function blockers(x: any): string[] { const o: string[] = []; if (CHOICE.has(x.type)) { if (x.options.length < 2) o.push('thiếu phương án'); if (!x.options.some((k: any) => k.isCorrect)) o.push('chưa có đáp án'); } else if ((x.type === 'fill_blank' || x.type === 'word_order') && !x.acceptedAnswers.length) o.push('chưa có đáp án'); if (!x.confirmed) o.push('chưa được xác nhận'); return o; }
+export function blockers(x: any): string[] { const o: string[] = []; if (CHOICE.has(x.type)) { if (x.options.length < 2) o.push('thiếu phương án'); if (!x.options.some((k: any) => k.isCorrect)) o.push('chưa có đáp án'); } else if ((x.type === 'fill_blank' || x.type === 'word_order' || x.type === 'picture_word') && !x.acceptedAnswers.length) o.push('chưa có đáp án'); if (!x.confirmed) o.push('chưa được xác nhận'); return o; }
 exams.get('/exams', async (_r, res) => { res.json(await q(`SELECT e.id,e.title,e.grade,e.unit_no,e.skill,e.section,e.status,e.max_score,e.created_at,e.updated_at,e.source_file_id IS NOT NULL AS from_word,(SELECT count(*) FROM questions WHERE exam_id=e.id) AS question_count,(SELECT count(*) FROM exam_audios WHERE exam_id=e.id) AS audio_count,(SELECT count(*) FROM questions WHERE exam_id=e.id AND NOT confirmed) AS review_count,(SELECT count(*) FROM assignments a WHERE a.exam_id=e.id AND a.archived_at IS NULL) AS assignment_count FROM exams e WHERE e.archived_at IS NULL ORDER BY e.updated_at DESC`)); });
 exams.get('/exams/:id', async (req, res) => { res.json(await loadExam(id(req))); });
 exams.post('/exams', async (req, res) => { const b = parse(z.object({ title: z.string().trim().min(1, 'Hãy nhập tên đề.').max(200), grade: z.number().int().min(0).max(12).nullable().default(null) }), req.body); res.json(await one('INSERT INTO exams(teacher_id,title,grade) VALUES ($1,$2,$3) RETURNING id', [req.user!.id, b.title, b.grade])); });
+async function buildImported(c: Db, teacherId: string, r: any, title: string, srcId: string | null, how: string) {
+  const e = await one('INSERT INTO exams(teacher_id,title,source_file_id,import_report) VALUES ($1,$2,$3,$4) RETURNING id', [teacherId, title, srcId, JSON.stringify(r.report)], c);
+  const url = new Map<string, string>(); const all = JSON.stringify([r.passages, r.questions, r.sections]);
+  for (const [k, im] of (r.images ?? new Map())) { if (!all.includes('docimg:' + k)) continue; if (!im.displayable) continue; const f = await saveFile('exam_image', im.name, im.mime, im.data, c); await c.query('INSERT INTO exam_images VALUES ($1,$2)', [e.id, f]); url.set(k, '/api/files/' + f); }
+  const lost = new Set<string>(); const fix = (h: string, mark?: () => void) => clean(h.replace(/<img src="docimg:([^"]+)" alt="">/g, (_m, k) => { const u = url.get(k); if (u) return `<img src="${u}" alt="">`; lost.add(k); mark?.(); return '<i>[hình không hiển thị được]</i>'; }));
+  const sid: string[] = [], pid: string[] = []; for (const [i, s] of r.sections.entries()) sid.push((await one('INSERT INTO exam_sections(exam_id,position,title,instruction) VALUES ($1,$2,$3,$4) RETURNING id', [e.id, i, s.title, fix(s.instruction)], c)).id);
+  for (const [i, p] of r.passages.entries()) pid.push((await one('INSERT INTO reading_passages(exam_id,position,title,content) VALUES ($1,$2,$3,$4) RETURNING id', [e.id, i, p.title, fix(p.content)], c)).id);
+  for (const [i, x] of r.questions.entries()) {
+    const rev = [...x.review]; const mark = () => { if (!rev.some((t: string) => t.includes('định dạng ảnh'))) rev.push('Có hình ở định dạng ảnh cũ (EMF/WMF) không hiển thị được trên web; hãy chèn lại ảnh PNG/JPG.'); }; const stem = fix(x.stem, mark); const opts = x.options.map((o: any) => ({ ...o, content: fix(o.content, mark) }));
+    const has = opts.some((o: any) => o.correct) || x.accepted.length > 0; const auto = !rev.length && (has || !(CHOICE.has(x.type) || x.type === 'fill_blank'));
+    const y = await one('INSERT INTO questions(exam_id,section_id,passage_id,position,label,type,skill,stem,accepted_answers,explanation,answer_source,review,confirmed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id', [e.id, sid[x.section], x.passage === null ? null : pid[x.passage], i, x.number, x.type, x.skill, stem, x.accepted, fix(x.explanation), x.answerSource, JSON.stringify(rev), auto], c);
+    for (const [j, o] of opts.entries()) await c.query('INSERT INTO answer_options(question_id,position,label,content,is_correct) VALUES ($1,$2,$3,$4,$5)', [y.id, j, o.label, o.content, o.correct]);
+  }
+  await logActivity(teacherId, 'import', `${how} “${title}” (${r.questions.length} câu)`, `/exams/${e.id}`, c); return e.id;
+}
 exams.post('/exams/import', upload('file'), async (req, res) => {
   if (!req.file) throw bad('Hãy chọn file Word (.docx).'); let r; try { r = await importDocx(req.file.buffer); } catch (e) { if (e instanceof DocxError) throw bad(e.message, 'BAD_DOCX'); throw e; }
   if (!r.questions.length) throw bad('Đã đọc được file nhưng không nhận diện được câu hỏi nào. Hãy kiểm tra file có câu hỏi đánh số (1., Question 1, Câu 1…) hoặc tạo đề thủ công.', 'NO_QUESTIONS');
-  const eid = await tx(async (c) => {
-    const src = await saveFile('exam_source', req.file!.originalname, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', req.file!.buffer, c); const title = (r.title || req.file!.originalname.replace(/\.docx$/i, '')).slice(0, 200);
-    const e = await one('INSERT INTO exams(teacher_id,title,source_file_id,import_report) VALUES ($1,$2,$3,$4) RETURNING id', [req.user!.id, title, src, JSON.stringify(r.report)], c);
-    const url = new Map<string, string>(); const all = JSON.stringify([r.passages, r.questions, r.sections]);
-    for (const [k, im] of r.images) { if (!all.includes('docimg:' + k)) continue; if (!im.displayable) continue; const f = await saveFile('exam_image', im.name, im.mime, im.data, c); await c.query('INSERT INTO exam_images VALUES ($1,$2)', [e.id, f]); url.set(k, '/api/files/' + f); }
-    const lost = new Set<string>(); const fix = (h: string, mark?: () => void) => clean(h.replace(/<img src="docimg:([^"]+)" alt="">/g, (_m, k) => { const u = url.get(k); if (u) return `<img src="${u}" alt="">`; lost.add(k); mark?.(); return '<i>[hình không hiển thị được]</i>'; }));
-    const sid: string[] = [], pid: string[] = []; for (const [i, s] of r.sections.entries()) sid.push((await one('INSERT INTO exam_sections(exam_id,position,title,instruction) VALUES ($1,$2,$3,$4) RETURNING id', [e.id, i, s.title, fix(s.instruction)], c)).id);
-    for (const [i, p] of r.passages.entries()) pid.push((await one('INSERT INTO reading_passages(exam_id,position,title,content) VALUES ($1,$2,$3,$4) RETURNING id', [e.id, i, p.title, fix(p.content)], c)).id);
-    for (const [i, x] of r.questions.entries()) {
-      const rev = [...x.review]; const mark = () => { if (!rev.some((t) => t.includes('định dạng ảnh'))) rev.push('Có hình ở định dạng ảnh cũ (EMF/WMF) không hiển thị được trên web; hãy chèn lại ảnh PNG/JPG.'); }; const stem = fix(x.stem, mark); const opts = x.options.map((o) => ({ ...o, content: fix(o.content, mark) }));
-      const has = opts.some((o) => o.correct) || x.accepted.length > 0; const auto = !rev.length && (has || !(CHOICE.has(x.type) || x.type === 'fill_blank'));
-      const y = await one('INSERT INTO questions(exam_id,section_id,passage_id,position,label,type,skill,stem,accepted_answers,explanation,answer_source,review,confirmed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id', [e.id, sid[x.section], x.passage === null ? null : pid[x.passage], i, x.number, x.type, x.skill, stem, x.accepted, fix(x.explanation), x.answerSource, JSON.stringify(rev), auto], c);
-      for (const [j, o] of opts.entries()) await c.query('INSERT INTO answer_options(question_id,position,label,content,is_correct) VALUES ($1,$2,$3,$4,$5)', [y.id, j, o.label, o.content, o.correct]);
-    }
-    await logActivity(req.user!.id, 'import', `đã nhận diện đề Word “${title}” (${r.questions.length} câu)`, `/exams/${e.id}`, c); return e.id;
-  }); res.json({ id: eid });
+  const eid = await tx(async (c) => { const src = await saveFile('exam_source', req.file!.originalname, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', req.file!.buffer, c); const title = (r.title || req.file!.originalname.replace(/\.docx$/i, '')).slice(0, 200); return buildImported(c, req.user!.id, r, title, src, 'đã nhận diện đề Word'); });
+  res.json({ id: eid });
+});
+exams.post('/exams/import-text', async (req, res) => {
+  const b = parse(z.object({ text: z.string().min(1, 'Hãy dán nội dung đề vào.').max(500000), title: z.string().trim().max(200).default('') }), req.body);
+  const blocks = b.text.replace(/\r\n?/g, '\n').split('\n').map((line) => ({ kind: 'p' as const, runs: [{ t: line }] }));
+  const r: any = parseBlocks(blocks as any);
+  if (!r.questions.length) throw bad('Đã đọc được nội dung nhưng không nhận diện được câu hỏi nào. Hãy đánh số câu (1., Question 1, Câu 1…) và ghi rõ đáp án, hoặc tạo đề thủ công.', 'NO_QUESTIONS');
+  const eid = await tx(async (c) => buildImported(c, req.user!.id, r, (b.title || r.title || 'Đề dán từ văn bản').slice(0, 200), null, 'đã nhận diện đề dán văn bản'));
+  res.json({ id: eid });
 });
 const h = (n: number) => z.string().max(n); const save = z.object({
-  title: z.string().trim().min(1, 'Hãy nhập tên đề.').max(200), description: h(2000).default(''), grade: z.number().int().min(0).max(12).nullable(), maxScore: z.number().positive('Thang điểm phải lớn hơn 0.').max(1000), status: z.enum(['draft', 'ready']), isGame: z.boolean().default(false), unitNo: z.number().int().min(1).max(10).nullable().default(null), skill: z.enum(['vocabulary','reading','speaking','listening','writing','review','test']).nullable().default(null), section: z.enum(['grammar','exams','mid1','mid2','final1','final2']).nullable().default(null), version: z.number().int(),
+  title: z.string().trim().min(1, 'Hãy nhập tên đề.').max(200), description: h(2000).default(''), grade: z.number().int().min(0).max(12).nullable(), maxScore: z.number().positive('Thang điểm phải lớn hơn 0.').max(1000), status: z.enum(['draft', 'ready']), isGame: z.boolean().default(false), unitNo: z.number().int().min(1).max(10).nullable().default(null), skill: z.enum(['vocabulary','grammar','reading','speaking','listening','writing','review','test']).nullable().default(null), section: z.enum(['grammar','exams','mid1','mid2','final1','final2']).nullable().default(null), version: z.number().int(),
   sections: z.array(z.object({ id: uuid, title: h(1000), instruction: h(50000) })).max(200), passages: z.array(z.object({ id: uuid, title: h(500), content: h(200000) })).max(100),
   questions: z.array(z.object({ id: uuid, sectionId: uuid.nullable(), passageId: uuid.nullable(), label: h(20), type: z.enum(TYPES), skill: h(30), stem: h(50000), acceptedAnswers: z.array(z.string().trim().max(2000)).max(50).transform((a) => a.filter(Boolean)), explanation: h(50000), points: z.number().min(0).max(1000), confirmed: z.boolean(), options: z.array(z.object({ id: uuid, label: h(10), content: h(20000), isCorrect: z.boolean() })).max(30) })).max(500),
 });
