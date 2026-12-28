@@ -1,4 +1,5 @@
-import { Router } from 'express'; import { z } from 'zod'; import { q, one, tx, type Db, pool } from '../db.js'; import { need, parse, id, notFound, bad, uuid, upload, HttpError, clean, plainText, logActivity } from '../http.js'; import { saveFile, detectType, dropFile } from '../storage.js'; import { importDocx, parseBlocks } from '../exam-import/parser.js'; import { DocxError } from '../exam-import/docx.js'; import { regradeExam } from '../grading.js';
+import { Router } from 'express'; import { z } from 'zod'; import { q, one, tx, type Db, pool } from '../db.js'; import { need, parse, id, notFound, bad, uuid, upload, HttpError, clean, plainText, logActivity } from '../http.js'; import { saveFile, detectType, dropFile } from '../storage.js'; import { importDocx, parseBlocks } from '../exam-import/parser.js'; import { DocxError, readDocx, blocksHtml } from '../exam-import/docx.js';
+const SKILL_SET = new Set(['vocabulary', 'grammar', 'reading', 'speaking', 'listening', 'writing', 'review', 'test']); import { regradeExam } from '../grading.js';
 export const exams = Router(); exams.use('/exams', need('teacher'));
 export const TYPES = ['multiple_choice', 'true_false', 'matching', 'fill_blank', 'error_identification', 'sentence_transformation', 'short_answer', 'essay', 'word_order', 'picture_word'] as const;
 const CHOICE = new Set(['multiple_choice', 'true_false', 'matching', 'error_identification']);
@@ -41,6 +42,30 @@ exams.post('/exams/import-text', async (req, res) => {
   if (!r.questions.length) throw bad('Đã đọc được nội dung nhưng không nhận diện được câu hỏi nào. Hãy đánh số câu (1., Question 1, Câu 1…) và ghi rõ đáp án, hoặc tạo đề thủ công.', 'NO_QUESTIONS');
   const eid = await tx(async (c) => buildImported(c, req.user!.id, r, (b.title || r.title || 'Đề dán từ văn bản').slice(0, 200), null, 'đã nhận diện đề dán văn bản'));
   res.json({ id: eid });
+});
+// Tách một file Word thành nhiều ĐỀ theo kỹ năng; tự bỏ phần chỉ có lý thuyết (phần không có câu hỏi).
+exams.post('/exams/split', upload('file'), async (req, res) => {
+  if (!req.file) throw bad('Hãy chọn file Word (.docx).');
+  const m = parse(z.object({ grade: z.number().int().min(0).max(12).nullable().default(null), unitNo: z.number().int().min(1).max(10).nullable().default(null), cuts: z.array(z.number().int().min(0)).min(1), dropped: z.array(z.number().int().min(0)).default([]), sections: z.array(z.object({ start: z.number().int().min(0), skill: z.string().nullable().default(null), title: z.string().trim().max(190).default('') })).default([]) }), JSON.parse(req.body.meta ?? '{}'));
+  let d; try { d = await readDocx(req.file.buffer); } catch { throw bad('Không đọc được file Word này.'); }
+  const filtered = d.blocks.filter((bl) => { const h = blocksHtml([bl]); return h.replace(/<[^>]+>/g, '').trim().length > 0 || /docimg:/.test(h); });
+  const dropped = new Set(m.dropped); const cuts = [...new Set(m.cuts)].sort((a, b) => a - b); const metaByStart = new Map(m.sections.map((s) => [s.start, s]));
+  const created: { id: string; title: string; skill: string | null; count: number }[] = []; const skipped: string[] = [];
+  await tx(async (c) => {
+    for (let k = 0; k < cuts.length; k++) {
+      const start = cuts[k], end = cuts[k + 1] ?? filtered.length; const sm = metaByStart.get(start);
+      const blocks = filtered.slice(start, end).filter((_, j) => !dropped.has(start + j)); if (!blocks.length) continue;
+      const parsed: any = parseBlocks(blocks);
+      if (!parsed.questions.length) { skipped.push(sm?.title || `Phần ${k + 1}`); continue; }
+      const skill = sm?.skill && SKILL_SET.has(sm.skill) ? sm.skill : null;
+      const title = (sm?.title || parsed.title || `Phần ${k + 1}`).slice(0, 190);
+      const eid = await buildImported(c, req.user!.id, { ...parsed, images: d.images }, title, null, 'đã tách thành đề theo kỹ năng');
+      await c.query('UPDATE exams SET grade=$1, unit_no=$2, skill=$3 WHERE id=$4', [m.grade, m.unitNo, skill, eid]);
+      created.push({ id: eid, title, skill, count: parsed.questions.length });
+    }
+  });
+  if (!created.length) throw bad('Không tìm thấy phần bài tập nào có câu hỏi để tạo đề. Có thể file chỉ có lý thuyết, hoặc hãy tự cắt lại các phần bài tập.', 'NO_QUESTIONS');
+  res.json({ created, skipped });
 });
 const h = (n: number) => z.string().max(n); const save = z.object({
   title: z.string().trim().min(1, 'Hãy nhập tên đề.').max(200), description: h(2000).default(''), grade: z.number().int().min(0).max(12).nullable(), maxScore: z.number().positive('Thang điểm phải lớn hơn 0.').max(1000), status: z.enum(['draft', 'ready']), isGame: z.boolean().default(false), unitNo: z.number().int().min(1).max(10).nullable().default(null), skill: z.enum(['vocabulary','grammar','reading','speaking','listening','writing','review','test']).nullable().default(null), section: z.enum(['grammar','exams','mid1','mid2','final1','final2']).nullable().default(null), version: z.number().int(),

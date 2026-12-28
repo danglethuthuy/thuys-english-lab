@@ -116,6 +116,14 @@ test('Nhập đề bằng cách dán văn bản', async () => {
   assert.ok(e.questions[0].options.some((o: any) => o.isCorrect), 'có lấy được đáp án');
   await T.ok('DELETE', '/exams/' + id);
 });
+test('Tách file Word thành đề theo kỹ năng, tự bỏ phần chỉ có lý thuyết', async () => {
+  const buf = await F.make([F.P('A. VOCABULARY'), F.P('benefit (n) lợi ích'), F.P('bond (n) sự gắn bó'), F.P('B. EXERCISE'), F.P('1. She ___ to school.'), F.P('A. go  B. goes  C. going  D. gone'), F.P('Đáp án'), F.P('1-B')]);
+  const meta = JSON.stringify({ grade: 10, unitNo: 1, cuts: [0, 3], dropped: [], sections: [{ start: 0, skill: 'vocabulary', title: 'Từ vựng' }, { start: 3, skill: 'grammar', title: 'Bài tập ngữ pháp' }] });
+  const r = await T.ok('POST', '/exams/split', form(buf, 'Unit 1.docx', { meta }));
+  assert.equal(r.created.length, 1, 'chỉ tạo đề từ phần có bài tập'); assert.ok(r.skipped.includes('Từ vựng'), 'phần lý thuyết bị bỏ tự động');
+  const e = await T.ok('GET', '/exams/' + r.created[0].id); assert.equal(e.grade, 10); assert.equal(e.skill, 'grammar'); assert.ok(e.questions.length >= 1 && e.questions[0].options.some((o: any) => o.isCorrect), 'đề có câu hỏi và đáp án');
+  await T.ok('DELETE', '/exams/' + r.created[0].id);
+});
 test('Tài liệu: kiểm tra loại file, phân quyền theo lớp, đếm lượt xem và tải', async () => {
   const meta = (x: any) => JSON.stringify({ title: 'Ngữ pháp Unit 1', category: 'Grammar', grade: 10, unit: 'Unit 1', visibility: 'classes', classIds: [st.cls2], ...x }); assert.equal((await T.call('POST', '/materials', form(Buffer.from('<script>'), 'x.pdf', { meta: meta({}) }))).status, 400); assert.equal((await T.call('POST', '/materials', form(Buffer.from('MZ'), 'x.exe', { meta: meta({}) }))).status, 400);
   const m = await T.ok('POST', '/materials', form(await F.make([F.P('Nội dung **quan trọng**')]), 'Tài liệu Unit 1.docx', { meta: meta({}) })); assert.equal((await A.ok('GET', '/materials')).length, 0); assert.equal((await A.call('GET', `/materials/${m.id}/download`)).status, 404); const f = (await T.ok('GET', '/materials'))[0]; assert.equal((await A.call('GET', '/files/' + f.fileId)).status, 404); assert.equal(f.fileName, 'Tài liệu Unit 1.docx');

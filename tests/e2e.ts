@@ -116,8 +116,17 @@ await step('Tách tài liệu Unit theo kỹ năng (nút kéo)', async () => {
   await d.locator('input[type=file]').setInputFiles(await save('Unit 2 full.docx', F.make([F.P('VOCABULARY'), F.P('environment, pollution, recycle'), F.P('READING'), F.P('Read the passage about the environment and answer the questions.')])));
   await d.getByLabel('Khối').selectOption('10'); await d.getByLabel('Unit').selectOption('2'); await d.getByText('Tất cả học sinh').click();
   await d.getByRole('button', { name: 'Phân tích' }).click(); await d.getByText('Phần 2').waitFor();
+  await d.getByRole('button', { name: 'Xoá đoạn này (không lưu vào tài liệu)' }).nth(1).click(); await d.getByText(/Đã xoá — không lưu/).first().waitFor(); await shot(T, '57b-xoa-doan'); await d.getByRole('button', { name: 'Khôi phục đoạn này' }).click();
   await d.getByRole('button', { name: /Tạo \d+ tài liệu/ }).click(); await T.getByText(/Đã tạo \d+ tài liệu theo kỹ năng/).waitFor();
   await T.getByRole('button', { name: 'VOCABULARY', exact: true }).waitFor(); await shot(T, '57-tach-ky-nang');
+});
+await step('Tách tài liệu thành ĐỀ theo kỹ năng, tự bỏ lý thuyết (từ Assignment)', async () => {
+  await T.goto('/exams'); await T.getByRole('button', { name: 'Tách tài liệu theo kỹ năng' }).click(); const d = T.getByRole('dialog');
+  await d.locator('input[type=file]').setInputFiles(await save('Unit 1 lam de.docx', F.make([F.P('VOCABULARY'), F.P('benefit lợi ích'), F.P('bond sự gắn bó'), F.P('GRAMMAR'), F.P('1. She ___ to school every day.'), F.P('A. go  B. goes  C. going  D. gone'), F.P('Đáp án'), F.P('1-B')])));
+  await d.getByLabel('Khối').selectOption('10'); await d.getByLabel('Unit').selectOption('1');
+  await d.getByRole('button', { name: 'Phân tích' }).click(); await d.getByText('Đề để làm (tự bỏ lý thuyết)').waitFor();
+  await d.getByRole('button', { name: 'Tạo đề theo kỹ năng' }).click(); await T.getByText(/Đã tạo 1 đề theo kỹ năng/).waitFor(); await shot(T, '58-tach-thanh-de');
+  await T.getByRole('link', { name: 'GRAMMAR', exact: true }).waitFor();
 });
 await step('Thông báo đến học sinh', async () => { await T.goto('/notifications'); await T.getByLabel('Tiêu đề').fill('Ôn tập Unit 1'); await T.getByRole('button', { name: 'Gửi thông báo' }).click(); await T.getByText('Đã gửi cho 5 học sinh.').waitFor(); await A.goto('/notifications'); await A.getByText('Ôn tập Unit 1').waitFor(); });
 await step('14. Dữ liệu còn nguyên sau khi đăng xuất và đăng nhập lại', async () => { await A.goto('/'); await A.getByRole('button', { name: 'Đăng xuất' }).click(); await login(A, 'HS001', 'mat-khau-rieng-1'); await A.getByRole('heading', { name: 'Student Dashboard' }).waitFor(); await A.goto('/history'); await A.getByText('Kiểm tra Unit 1').waitFor(); await T.getByRole('button', { name: 'Đăng xuất' }).click(); await login(T, 'cothuy', 'mat-khau-dai-1'); await T.getByRole('heading', { name: 'Teacher Dashboard' }).waitFor(); await T.goto('/classes'); await T.getByRole('link', { name: '10A1' }).waitFor(); });
