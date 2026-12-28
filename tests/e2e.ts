@@ -63,6 +63,13 @@ await step('Trò chơi theo khối: Chọc bóng bay và Cho cún ăn', async ()
   await A.getByRole('button', { name: /Chọc bóng bay/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await A.waitForTimeout(200); await shot(A, '51-bong-bay'); for (let i = 0; i < 60 && !(await A.getByText('Hoàn thành!').count()); i++) { const o = A.locator('[data-opts] button:not([disabled])'); if (await o.count()) await o.first().click(); await A.waitForTimeout(400); } await A.getByText('Hoàn thành!').waitFor(); await A.getByText('Hoàn thành!').waitFor();
   await A.getByRole('button', { name: 'Trò chơi khác' }).click(); await A.getByRole('button', { name: /Cho cún ăn/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await shot(A, '52-cho-cun-an'); for (let k = 0; k < 4 && !(await A.locator('[data-done]').count()); k++) { await A.locator('[data-opts] button:not([disabled])').first().click(); await A.waitForTimeout(150); } await A.keyboard.press('Space'); await A.getByText(/^Câu 2\//).waitFor(); for (let i = 0; i < 12 && !(await A.getByText('Hoàn thành!').count()); i++) await playOne(); await A.getByText('Hoàn thành!').waitFor();
 });
+await step('Trò chơi Sắp xếp câu: giáo viên nhập trực tiếp, học sinh chơi', async () => {
+  await T.goto('/exams'); await T.getByRole('button', { name: /sắp xếp câu/i }).click(); const d = T.getByRole('dialog');
+  await d.getByLabel('Khối').selectOption('10'); await d.getByLabel(/Các câu/).fill('I like cats.'); await d.getByRole('button', { name: 'Tạo trò chơi' }).click(); await T.getByText('Đã tạo trò chơi sắp xếp câu.').waitFor();
+  await A.goto('/games'); await A.getByRole('button', { name: /sắp xếp câu/i }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await shot(A, '59-sap-xep-cau');
+  for (const w of ['I', 'like', 'cats.']) await A.locator('[data-bank] button', { hasText: new RegExp('^' + w.replace('.', '\\.') + '$') }).click();
+  await A.getByRole('button', { name: 'Kiểm tra' }).click(); await A.getByText('Chính xác!').waitFor(); await A.getByRole('button', { name: 'Kết thúc' }).click(); await A.getByText('Hoàn thành!').waitFor();
+});
 await step('Khối học: Unit × kỹ năng + trò chơi trong khối', async () => {
   await A.goto('/khoi'); await A.getByRole('heading', { name: 'Khối học' }).waitFor(); await shot(A, '53-khoi-hoc');
   await A.getByRole('link', { name: /Khối 10/ }).first().click(); await A.getByRole('heading', { name: 'Khối 10', exact: true }).waitFor();

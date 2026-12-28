@@ -173,3 +173,20 @@ test('Trò chơi theo khối: bóng bay (từ vựng) và cho cún ăn (ngữ ph
   assert.equal((await new Client(h.base).call('GET', '/my/games')).status, 401);
   const e2 = await T.ok('GET', '/exams/' + st.exam); await T.ok('PUT', '/exams/' + st.exam, { ...e2, grade: 11, isGame: false, status: 'ready' }); assert.ok(!(await G.ok('GET', '/my/games')).some((x: any) => x.grade === 11 && x.grammar >= 1), 'tắt cờ trò chơi thì đề không còn trong trò chơi'); await T.ok('DELETE', '/vocab/' + vs.id);
 });
+test('Trò chơi Sắp xếp câu: tạo trực tiếp (kèm câu dịch) và học sinh chơi', async () => {
+  const G2 = new Client(h.base); const ns = (await T.ok('POST', '/students', { classIds: [st.cls], students: [{ code: 'HSXP', fullName: 'HS xếp câu' }] })).created[0]; await G2.ok('POST', '/auth/login', { username: 'HSXP', password: ns.password }); await G2.ok('POST', '/auth/password', { current: ns.password, next: 'hoc-sinh-xp-1' });
+  const { id } = await T.ok('POST', '/games/sentence', { grade: 10, title: 'Xếp câu test', items: [{ prompt: '', answer: 'I go to school.' }, { prompt: 'Nó là một con mèo.', answer: 'It is a cat.' }] });
+  const g10 = (await G2.ok('GET', '/my/games')).find((x: any) => x.grade === 10); assert.ok(g10 && g10.sentence >= 2, 'khối 10 có câu sắp xếp');
+  const s = await G2.ok('GET', '/my/games/sentence?grade=10'); assert.ok(s.questions.length >= 2, 'lấy được câu để chơi');
+  const tr = s.questions.find((q: any) => (q.stem || '').includes('Dịch sang tiếng Anh')); assert.ok(tr && tr.sentence === 'It is a cat.', 'câu dịch giữ đề tiếng Việt và đáp án tiếng Anh');
+  await T.ok('DELETE', '/exams/' + id);
+});
+test('Xoá đề đang giao sẽ gỡ luôn bài đã giao cho học sinh', async () => {
+  const G3 = new Client(h.base); const ns = (await T.ok('POST', '/students', { classIds: [st.cls], students: [{ code: 'HSDL', fullName: 'HS đề xoá' }] })).created[0]; await G3.ok('POST', '/auth/login', { username: 'HSDL', password: ns.password }); await G3.ok('POST', '/auth/password', { current: ns.password, next: 'hoc-sinh-dl-1' });
+  const { id } = await T.ok('POST', '/exams', { title: 'Đề sẽ xoá', grade: 10 }); const qid = crypto.randomUUID();
+  await T.ok('PUT', '/exams/' + id, { title: 'Đề sẽ xoá', description: '', grade: 10, maxScore: 10, status: 'ready', version: 1, sections: [], passages: [], questions: [{ id: qid, sectionId: null, passageId: null, label: '1', type: 'short_answer', skill: 'reading', stem: 'Q', acceptedAnswers: ['a'], explanation: '', points: 1, confirmed: true, options: [] }] });
+  const a = await T.ok('POST', '/assignments', base({ examId: id, title: 'Giao để xoá', studentIds: [ns.id] }));
+  assert.ok((await G3.ok('GET', '/my/assignments')).some((x: any) => x.id === a.id), 'học sinh thấy bài trước khi xoá');
+  await T.ok('DELETE', '/exams/' + id);
+  assert.ok(!(await G3.ok('GET', '/my/assignments')).some((x: any) => x.id === a.id), 'xoá đề khi đang giao thì bài của học sinh cũng bị gỡ');
+});

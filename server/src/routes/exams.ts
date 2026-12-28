@@ -117,4 +117,4 @@ exams.post('/exams/:id/split', async (req, res) => {
   });
   res.json({ created });
 });
-exams.delete('/exams/:id', async (req, res) => { if ((await one('SELECT count(*) AS n FROM assignments WHERE exam_id=$1 AND archived_at IS NULL', [id(req)])).n) throw new HttpError(409, 'Đề đang được giao. Hãy xoá bài giao trước rồi mới xoá đề.'); await q('UPDATE exams SET archived_at=now() WHERE id=$1', [id(req)]); res.json({ ok: true }); });
+exams.delete('/exams/:id', async (req, res) => { await tx(async (c) => { await c.query('UPDATE assignments SET archived_at=now() WHERE exam_id=$1 AND archived_at IS NULL', [id(req)]); await c.query('UPDATE exams SET archived_at=now() WHERE id=$1', [id(req)]); }); res.json({ ok: true }); });
