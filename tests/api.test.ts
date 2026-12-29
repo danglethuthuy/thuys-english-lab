@@ -183,10 +183,30 @@ test('Trò chơi theo khối: bóng bay (từ vựng) và cho cún ăn (ngữ ph
 });
 test('Trò chơi Sắp xếp câu: tạo trực tiếp (kèm câu dịch) và học sinh chơi', async () => {
   const G2 = new Client(h.base); const ns = (await T.ok('POST', '/students', { classIds: [st.cls], students: [{ code: 'HSXP', fullName: 'HS xếp câu' }] })).created[0]; await G2.ok('POST', '/auth/login', { username: 'HSXP', password: ns.password }); await G2.ok('POST', '/auth/password', { current: ns.password, next: 'hoc-sinh-xp-1' });
-  const { id } = await T.ok('POST', '/games/sentence', { grade: 10, title: 'Xếp câu test', items: [{ prompt: '', answer: 'I go to school.' }, { prompt: 'Nó là một con mèo.', answer: 'It is a cat.' }] });
-  const g10 = (await G2.ok('GET', '/my/games')).find((x: any) => x.grade === 10); assert.ok(g10 && g10.sentence >= 2, 'khối 10 có câu sắp xếp');
-  const s = await G2.ok('GET', '/my/games/sentence?grade=10'); assert.ok(s.questions.length >= 2, 'lấy được câu để chơi');
+  const { id } = await T.ok('POST', '/games/sentence', { grade: 10, title: 'Xếp câu test', items: [{ prompt: '', answer: 'I go to school.' }, { prompt: 'Nó là một con mèo.', answer: 'It is a cat.' }, { prompt: '', answer: 'It is / a cat.' }] });
+  const g10 = (await G2.ok('GET', '/my/games')).find((x: any) => x.grade === 10); assert.ok(g10 && g10.sentence >= 3, 'khối 10 có câu sắp xếp');
+  const s = await G2.ok('GET', '/my/games/sentence?grade=10'); assert.ok(s.questions.length >= 3, 'lấy được câu để chơi');
   const tr = s.questions.find((q: any) => (q.stem || '').includes('Dịch sang tiếng Anh')); assert.ok(tr && tr.sentence === 'It is a cat.', 'câu dịch giữ đề tiếng Việt và đáp án tiếng Anh');
+  assert.ok(s.questions.some((q: any) => q.sentence === 'It is / a cat.'), 'giữ dấu / để xếp theo cụm');
+  await T.ok('DELETE', '/exams/' + id);
+});
+test('Trò chơi Đồng nghĩa / Trái nghĩa: tạo từ file Word, chơi theo đúng thứ tự', async () => {
+  const G4 = new Client(h.base); const ns = (await T.ok('POST', '/students', { classIds: [st.cls], students: [{ code: 'HSSA', fullName: 'HS đồng trái nghĩa' }] })).created[0]; await G4.ok('POST', '/auth/login', { username: 'HSSA', password: ns.password }); await G4.ok('POST', '/auth/password', { current: ns.password, next: 'hoc-sinh-synant-1' });
+  const buf = await F.make([
+    F.P('**Question 1.** Choose the SYNONYM of "happy".'), F.P('A. sad\tB. **glad**\tC. angry\tD. tired'),
+    F.P('**Question 2.** Choose the ANTONYM of "happy".'), F.P('A. **sad**\tB. glad\tC. cheerful\tD. joyful'),
+  ]);
+  assert.equal((await T.call('POST', '/games/synant', form(await F.make([F.P('Không có câu hỏi')]), 'trong.docx', { grade: '10' }))).status, 400, 'file không có câu trắc nghiệm bị từ chối');
+  const { id } = await T.ok('POST', '/games/synant', form(buf, 'Đồng nghĩa trái nghĩa.docx', { grade: '10', title: 'Syn/Ant Unit 1' }));
+  const g10 = (await G4.ok('GET', '/my/games')).find((x: any) => x.grade === 10); assert.ok(g10 && g10.synant >= 2, 'khối 10 có câu đồng/trái nghĩa');
+  assert.ok(!(await G4.ok('GET', '/my/games/grammar?grade=10')).questions.some((q: any) => (q.stem || '').includes('SYNONYM')), 'câu đồng/trái nghĩa không lẫn vào trò ngữ pháp');
+  const sa = await G4.ok('GET', '/my/games/synant?grade=10'); assert.equal(sa.questions.length, 2);
+  assert.match(sa.questions[0].stem, /SYNONYM/i); assert.match(sa.questions[1].stem, /ANTONYM/i);
+  assert.equal(sa.questions[0].options.filter((o: any) => o.correct).length, 1, 'mỗi câu có đúng một đáp án');
+  assert.equal(sa.questions[0].options.find((o: any) => o.correct).content.replace(/<[^>]+>/g, '').trim(), 'glad', 'nhận đúng đáp án tô đậm');
+  const tv = (await T.ok('GET', '/preview/games')).find((x: any) => x.grade === 10); assert.ok(tv && tv.synant >= 2, 'giáo viên xem thử thấy trò đồng/trái nghĩa khối 10');
+  assert.equal((await T.ok('GET', '/preview/games/synant?grade=10')).questions.length, 2, 'giáo viên chơi thử được');
+  assert.equal((await G4.call('GET', '/preview/games')).status, 403, 'học sinh không vào được trang xem thử của giáo viên');
   await T.ok('DELETE', '/exams/' + id);
 });
 test('Xoá đề đang giao sẽ gỡ luôn bài đã giao cho học sinh', async () => {

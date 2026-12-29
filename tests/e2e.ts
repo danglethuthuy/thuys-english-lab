@@ -51,6 +51,7 @@ await step('Luyện tập trắc nghiệm: báo đúng và hiệu ứng tung hô
   const key = 'CBBCBABADB'; const opt = (L: string) => A.locator('article button[aria-pressed]').nth('ABCD'.indexOf(L));
   await opt('A').click(); await A.getByText('Chưa đúng, thử lại nhé.').waitFor(); await opt('C').click(); await A.getByText('Đúng rồi!').waitFor(); assert.ok((await A.locator('canvas[data-confetti]').count()) > 0, 'phải có hiệu ứng tung hô'); await A.locator('.pop').first().waitFor(); await shot(A, '36-luyen-tap-dung');
   await A.getByText('Câu 2/10').waitFor(); // trả lời đúng là tự chuyển sang câu tiếp theo, không cần bấm
+  const purl = A.url(); await A.goto('about:blank'); await A.goto(purl); await A.getByText('Câu 2/10').waitFor(); // mở lại thì vào đúng câu đang làm, không quay về câu 1
   for (let i = 1; i < 10; i++) { await opt(key[i]).click(); if (i < 9) await A.getByText(`Câu ${i + 2}/10`).waitFor(); }
   await A.getByText('Great job! You completed the assignment.').waitFor(); await A.getByText('Đúng 10/10 câu').waitFor();
 });
@@ -61,12 +62,13 @@ await step('Trò chơi theo khối: Chọc bóng bay và Cho cún ăn', async ()
   await A.goto('/games'); await A.getByRole('heading', { name: 'Khối 10' }).waitFor(); await shot(A, '50-tro-choi');
   await A.getByRole('button', { name: /Chọc bóng bay/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await A.waitForTimeout(200); await shot(A, '51-bong-bay'); for (let i = 0; i < 60 && !(await A.getByText('Hoàn thành!').count()); i++) { const o = A.locator('[data-opts] button:not([disabled])'); if (await o.count()) await o.first().click(); await A.waitForTimeout(400); } await A.getByText('Hoàn thành!').waitFor(); await A.getByText('Hoàn thành!').waitFor();
   await A.getByRole('button', { name: 'Trò chơi khác' }).click(); await A.getByRole('button', { name: /Cho cún ăn/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await shot(A, '52-cho-cun-an'); for (let i = 0; i < 80 && !(await A.getByText('Hoàn thành!').count()); i++) { const o = A.locator('[data-opts] button:not([disabled])'); if (await o.count()) await o.first().click(); await A.waitForTimeout(350); } await A.getByText('Hoàn thành!').waitFor();
+  await A.getByRole('button', { name: 'Trò chơi khác' }).click(); await A.getByRole('button', { name: /Đấu rồng lửa/ }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await shot(A, '53-dau-rong-lua'); for (let i = 0; i < 80 && !(await A.getByText('Hoàn thành!').count()); i++) { const o = A.locator('[data-opts] button:not([disabled])'); if (await o.count()) await o.first().click(); await A.waitForTimeout(350); } await A.getByText('Hoàn thành!').waitFor();
 });
 await step('Trò chơi Sắp xếp câu: giáo viên nhập trực tiếp, học sinh chơi', async () => {
   await T.goto('/exams'); await T.getByRole('button', { name: /sắp xếp câu/i }).click(); const d = T.getByRole('dialog');
-  await d.getByLabel('Khối').selectOption('10'); await d.getByLabel(/Các câu/).fill('I like cats.'); await d.getByRole('button', { name: 'Tạo trò chơi' }).click(); await T.getByText('Đã tạo trò chơi sắp xếp câu.').waitFor();
+  await d.getByLabel('Khối').selectOption('10'); await d.getByLabel(/Các câu/).fill('I like / cats.'); await d.getByRole('button', { name: 'Tạo trò chơi' }).click(); await T.getByText('Đã tạo trò chơi sắp xếp câu.').waitFor();
   await A.goto('/games'); await A.getByRole('button', { name: /sắp xếp câu/i }).first().click(); await A.getByText(/^Câu 1\//).waitFor(); await shot(A, '59-sap-xep-cau');
-  for (const w of ['I', 'like', 'cats.']) await A.locator('[data-bank] button', { hasText: new RegExp('^' + w.replace('.', '\\.') + '$') }).click();
+  for (const w of ['I like', 'cats.']) await A.locator('[data-bank] button', { hasText: new RegExp('^' + w.replace(/\./g, '\\.') + '$') }).click();
   await A.getByRole('button', { name: 'Kiểm tra' }).click(); await A.getByText('Chính xác!').waitFor(); await A.getByText('Hoàn thành!').waitFor(); // đúng là tự chuyển/kết thúc, không cần bấm
 });
 await step('Khối học: Unit × kỹ năng + trò chơi trong khối', async () => {
